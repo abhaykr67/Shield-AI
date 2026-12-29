@@ -2,6 +2,7 @@
   "name": "shieldai-extension",
   "version": "1.3.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "setup": "node scripts/download-datasets.js",

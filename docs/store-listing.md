@@ -157,6 +157,7 @@ To see link checking, paste: http://sbi-kyc-update.xyz/login
 - [x] The extension shows what it reads and asks the user to agree when first installed (`welcome.html`). The store requires this inside the extension; the description and privacy policy do not count.
 - [ ] Issues are turned on in the GitHub repository settings, so that the support and contact links work.
 - [ ] `PRIVACY.md` is on the `main` branch, and its link opens without signing in.
-- [ ] The group agrees on the licence, and there is a `LICENSE` file.
+- [x] There is a `LICENSE` file (MIT).
+- [ ] Everyone in the group agrees to the MIT licence.
 - [ ] Gmail, Outlook and WhatsApp Web have been tried with real accounts.
 - [ ] `npm run package` was run after the last change.

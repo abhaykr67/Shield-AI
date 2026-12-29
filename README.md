@@ -255,4 +255,4 @@ The message model was trained on [IndiaScam-9](https://huggingface.co/datasets/A
 
 ## License
 
-MIT License
+The code is under the [MIT License](LICENSE). The data listed under Credits keeps its own licences.
