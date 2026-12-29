@@ -1,40 +1,41 @@
-// email-header.ts
+// email-header.ts — checks who an email claims to be from
+import type { ThreatReason } from '../shared/types';
+import { siteOf } from '../shared/site';
+import { brandIn, lookalikeBrand, toLatin } from './brands';
 
-export function analyzeHeaders(headers: Record<string, string>, from: string): any {
-  const result = {
-    spfResult: 'unknown', dkimResult: 'unknown', dmarcResult: 'unknown',
-    displayNameSpoofing: false, replyToMismatch: false, riskScore: 0,
+export interface SenderCheck {
+  score: number;
+  reasons: ThreatReason[];
+}
+
+const FREE_MAIL = /^(gmail|googlemail|yahoo|outlook|hotmail|live|aol|icloud|proton|protonmail|yandex|mail|gmx|rediffmail)\./;
+const OFFICIAL_ROLE = /\b(support|security|billing|service|help\s*desk|customer care|bank|admin\w*|account|kyc)\b/i;
+
+/** `from` is "Display Name <user@domain>" or just an address; `isPopular` says whether a domain is well known. */
+export function checkSender(from: string, isPopular: (domain: string) => boolean): SenderCheck {
+  const address = (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
+  const name = toLatin(from.replace(/<[^>]*>/, '').replace(/["']/g, '').trim());
+  const host = address.split('@')[1] ?? '';
+  const reasons: ThreatReason[] = [];
+  if (!host) return { score: 0, reasons };
+
+  const site = siteOf(host);
+  const popular = isPopular(site.domain);
+  let score = 0;
+  const add = (points: number, code: string, label: string, description: string) => {
+    score += points;
+    reasons.push({ code, label, severity: 'high', description });
   };
 
-  try {
-    const auth = headers['authentication-results'] || headers['Authentication-Results'] || '';
-    result.spfResult   = auth.includes('spf=pass')  ? 'pass' : auth.includes('spf=fail')  ? 'fail' : 'unknown';
-    result.dkimResult  = auth.includes('dkim=pass') ? 'pass' : auth.includes('dkim=fail') ? 'fail' : 'unknown';
-    result.dmarcResult = auth.includes('dmarc=pass')? 'pass' : auth.includes('dmarc=fail')? 'fail' : 'unknown';
-
-    if (result.spfResult  === 'fail') result.riskScore += 20;
-    if (result.dkimResult === 'fail') result.riskScore += 20;
-    if (result.dmarcResult === 'fail') result.riskScore += 15;
-
-    // Display name spoofing: "PayPal Support <attacker@evil.com>"
-    const brands = ['paypal','google','apple','microsoft','amazon','facebook','netflix','irs','bank'];
-    const fromLower = from.toLowerCase();
-    const emailMatch = from.match(/<([^>]+)>/);
-    const emailAddr = emailMatch ? emailMatch[1].toLowerCase() : fromLower;
-    const displayName = from.replace(/<[^>]+>/, '').toLowerCase().trim();
-
-    if (brands.some(b => displayName.includes(b)) && !emailAddr.includes(brands.find(b => displayName.includes(b)) || '')) {
-      result.displayNameSpoofing = true;
-      result.riskScore += 30;
-    }
-
-    // Reply-To mismatch
-    const replyTo = headers['reply-to'] || headers['Reply-To'] || '';
-    if (replyTo && emailAddr && !replyTo.includes(emailAddr.split('@')[1] || '')) {
-      result.replyToMismatch = true;
-      result.riskScore += 15;
-    }
-  } catch { /* non-critical */ }
-
-  return result;
+  const lookalike = popular ? null : lookalikeBrand(host);
+  const brand = name.includes('@') ? null : brandIn(name);
+  const brandOwnsHost = brand !== null && (site.label.includes(brand) || (popular && !FREE_MAIL.test(site.domain)));
+  if (lookalike) {
+    add(50, 'SENDER_LOOKALIKE', `Sender imitates "${lookalike}"`, `The address ends in ${site.domain}, which only looks like ${lookalike}.`);
+  } else if (brand && !brandOwnsHost) {
+    add(45, 'SENDER_BRAND', `Sender is not "${brand}"`, `It says "${name}", but was sent from ${site.domain}.`);
+  } else if (FREE_MAIL.test(site.domain) && OFFICIAL_ROLE.test(name)) {
+    add(20, 'SENDER_FREE_MAIL', 'Official name, free mail address', `"${name}" writes from a personal ${site.domain} address.`);
+  }
+  return { score, reasons };
 }

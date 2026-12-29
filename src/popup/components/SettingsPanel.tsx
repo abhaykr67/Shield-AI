@@ -60,7 +60,7 @@ export function SettingsPanel({
         </select>
       </label>
       <label className="flex items-center justify-between gap-2">
-        <span>Privacy mode (no external APIs / no remote NLP)</span>
+        <span>Privacy mode (no external lookups)</span>
         <input
           type="checkbox"
           checked={settings.privacyMode}
@@ -68,7 +68,7 @@ export function SettingsPanel({
         />
       </label>
       <label className="flex items-center justify-between gap-2">
-        <span>ML URL model (ONNX)</span>
+        <span>Link model (runs on this device)</span>
         <input
           type="checkbox"
           checked={settings.enableMLScanning}

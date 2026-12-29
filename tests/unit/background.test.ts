@@ -16,7 +16,8 @@ vi.mock('../../src/background/db', () => ({
 import { blockPattern } from '../../src/background/mv3-blocker';
 import { generateThreatReport } from '../../src/background/report-generator';
 
-const blocks = (scanned: string, visited: string) => new RegExp(blockPattern(scanned)!).test(visited);
+const blocks = (scanned: string, visited: string, linkOnly = false) =>
+  new RegExp(blockPattern(scanned, linkOnly)!).test(visited);
 
 describe('blockPattern', () => {
   it('blocks the whole host and its subdomains, but not lookalike hosts', () => {
@@ -26,13 +27,13 @@ describe('blockPattern', () => {
     expect(blocks('http://evil.xyz/a', 'https://good.com/?next=http://evil.xyz/')).toBe(false);
   });
   it('blocks only the exact link on shared hosts', () => {
-    expect(blocks('https://t.me/scam', 'https://t.me/scam')).toBe(true);
-    expect(blocks('https://t.me/scam', 'https://t.me/friend')).toBe(false);
+    expect(blocks('https://t.me/scam', 'https://t.me/scam', true)).toBe(true);
+    expect(blocks('https://t.me/scam', 'https://t.me/friend', true)).toBe(false);
   });
   it('never blocks major sites or non-web addresses', () => {
-    expect(blockPattern('https://mail.google.com/x')).toBeNull();
-    expect(blockPattern('chrome://settings')).toBeNull();
-    expect(blockPattern('not a url')).toBeNull();
+    expect(blockPattern('https://mail.google.com/x', false)).toBeNull();
+    expect(blockPattern('chrome://settings', false)).toBeNull();
+    expect(blockPattern('not a url', false)).toBeNull();
   });
 });
 

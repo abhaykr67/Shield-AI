@@ -15,18 +15,10 @@ const NEVER_BLOCK = new Set([
   'wikipedia.org', 'reddit.com', 'yahoo.com',
 ]);
 
-// Anyone can publish on these hosts, so only the exact link is blocked, never the whole site.
-const SHARED_HOSTS = new Set([
-  'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'rb.gy', 'is.gd', 'cutt.ly',
-  't.me', 'wa.me', 'forms.gle', 'linktr.ee', 'about.me', 'telegra.ph', '1drv.ms',
-  'vk.com', 'padlet.com', 'issuu.com', 'airtable.com', 'dropbox.com', 'evernote.com',
-  'jotform.com', 'surveymonkey.com',
-]);
-
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
-/** The pattern to block for a URL, or null if it must never be blocked. */
-export function blockPattern(url: string): string | null {
+/** The pattern to block for a URL, or null if it must never be blocked. `linkOnly` spares the rest of the site. */
+export function blockPattern(url: string, linkOnly: boolean): string | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -36,7 +28,7 @@ export function blockPattern(url: string): string | null {
   if (!/^https?:$/.test(parsed.protocol)) return null;
   if (NEVER_BLOCK.has(getRegistrableDomain(parsed.hostname) ?? '')) return null;
 
-  if (SHARED_HOSTS.has(parsed.hostname.replace(/^www\./, ''))) {
+  if (linkOnly) {
     parsed.hash = '';
     return `^${escapeRegex(parsed.href)}$`;
   }
@@ -54,10 +46,10 @@ async function getProceedHosts(): Promise<string[]> {
 // Rule changes run one at a time; parallel scans would otherwise pick the same rule id.
 const enqueue = createQueue();
 
-export function blockDangerousUrl(url: string, score: number): Promise<void> {
+export function blockDangerousUrl(url: string, score: number, linkOnly: boolean): Promise<void> {
   return enqueue(async () => {
     if ((await getSettings()).protectionMode !== 'aggressive') return;
-    const regexFilter = blockPattern(url);
+    const regexFilter = blockPattern(url, linkOnly);
     if (!regexFilter) return;
     if ((await getProceedHosts()).includes(new URL(url).hostname)) return;
 
@@ -113,7 +105,7 @@ export function proceedAnyway(url: string): Promise<void> {
 
 /** Warning page address if this already-open page should be replaced by it, otherwise null. */
 export async function getInterstitialUrl(url: string): Promise<string | null> {
-  if ((await getSettings()).protectionMode !== 'aggressive' || !blockPattern(url)) return null;
+  if ((await getSettings()).protectionMode !== 'aggressive' || !blockPattern(url, true)) return null;
   if ((await getProceedHosts()).includes(new URL(url).hostname)) return null;
   const result = await scanUrl(url);
   return result.threatScore >= DANGEROUS_SCORE ? warningUrl(result.threatScore, url) : null;

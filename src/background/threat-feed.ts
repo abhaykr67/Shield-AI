@@ -1,5 +1,10 @@
 // threat-feed.ts — fetches phishing URL feeds, stores in chrome.storage.local
 
+import { siteInfo } from './site-lists';
+
+/** The same page with http/https, a trailing slash or a #fragment is the same link. */
+const linkKey = (url: string) => url.replace(/^https?:\/\//i, '').replace(/#.*$/, '').replace(/\/$/, '');
+
 const FEED_URLS = [
   'https://openphish.com/feed.txt',
   'https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-links-NEW-today.txt',
@@ -28,8 +33,8 @@ export async function refreshThreatFeeds(): Promise<void> {
         const trimmed = line.trim();
         if (!trimmed.startsWith('http')) continue;
         try {
-          urls.add(trimmed);
           hosts.add(new URL(trimmed).hostname);
+          urls.add(linkKey(trimmed));
         } catch { /* skip malformed */ }
       }
     } catch { /* skip failed feed */ }
@@ -44,7 +49,7 @@ export async function refreshThreatFeeds(): Promise<void> {
       for (const entry of entries) {
         const u = entry?.url || entry;
         if (typeof u !== 'string') continue;
-        try { urls.add(u); hosts.add(new URL(u).hostname); } catch { /* skip */ }
+        try { hosts.add(new URL(u).hostname); urls.add(linkKey(u)); } catch { /* skip */ }
       }
     }
   } catch { /* skip */ }
@@ -59,10 +64,12 @@ export async function refreshThreatFeeds(): Promise<void> {
   console.log(`[ShieldAI] Feeds refreshed: ${hosts.size} hosts, ${urls.size} URLs`);
 }
 
-export async function checkFeedlists(url: string): Promise<boolean> {
-  try {
-    const { hosts, urls } = await getFeeds();
-    return urls.has(url) || hosts.has(new URL(url).hostname);
-  } catch { /* malformed url */ }
-  return false;
+/** Whether this exact link, or another link on the same site, is known phishing. */
+export async function checkFeeds(url: string): Promise<'link' | 'site' | null> {
+  const { hosts, urls } = await getFeeds();
+  const { hostname } = new URL(url);
+  if (urls.has(linkKey(url))) return 'link';
+  // One bad page does not make all of t.me or surveymonkey.com bad
+  if (hosts.has(hostname) && !(await siteInfo(hostname)).popular) return 'site';
+  return null;
 }

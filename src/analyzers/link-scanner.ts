@@ -1,327 +1,135 @@
-import { parse } from 'tldts';
-import {
-  ALEXA_TOP_SAMPLE,
-  FREE_HOSTING_HINTS,
-  SUSPICIOUS_TLDS,
-  URL_SHORTENERS,
-  BRAND_KEYWORDS,
-} from '../shared/constants';
-import { getRegistrableDomain, isIpHost, levenshtein, normalizeDomain, urlEntropy } from '../shared/utils';
+// link-scanner.ts — turns everything known about a link into one explained score. No I/O, so it is easy to test.
 import type { LinkScanResult, ThreatReason } from '../shared/types';
-import { detectHomograph } from './homograph';
+import { URL_SHORTENERS } from '../shared/constants';
+import { siteOf } from '../shared/site';
+import { brandIn, lookalikeBrand } from './brands';
 
-export interface LinkScanContext {
-  blocklistDomains: string[];
-  allowlistDomains: string[];
-  feedUrls: Set<string>;
-  mlScore?: number;
-  mlConfidence?: number;
-  virusTotal?: { positives: number; total: number };
-  safeBrowsingMatches?: number;
-  expandedUrl?: string;
-  redirectChain?: string[];
-  sslValid?: boolean;
-  domainAgeDays?: number;
-  trustedDomains?: string[];
+export interface LinkSignals {
+  /** P(phishing) from the URL model, 0 to 1 */
+  mlScore: number;
+  /** One of the most visited sites */
+  popular: boolean;
+  /** On a website builder or free host, where anyone can open a site */
+  hosted: boolean;
+  /** A popular host where strangers can post content (docs.google.com, bit.ly) */
+  shared: boolean;
+  /** Known phishing: this exact link, or another link on the same site */
+  feed: 'link' | 'site' | null;
+  virusTotal: { positives: number; total: number } | null;
 }
 
-function levelFromScore(score: number): LinkScanResult['threatLevel'] {
-  if (score >= 70) return 'dangerous';
-  if (score >= 40) return 'suspicious';
-  return 'safe';
+const SUSPICIOUS_TLD = /\.(xyz|top|click|loan|work|gq|ml|cf|tk|ga|buzz|icu|cam|cfd|sbs|rest|lol|cyou|bond)$/;
+const ACCOUNT_WORDS =
+  /log-?in|sign-?in|verif|account|password|secur|update|confirm|kyc|suspend|unlock|billing|wallet|support|refund|claim|reward|appeal/i;
+const PROGRAM_FILE = /\.(exe|scr|msi|bat|cmd|vbs|ps1|apk|jar|hta)$/i;
+
+// Model probability to points. 40 is "suspicious" and 70 is "dangerous".
+const CURVE = [[0, 0], [0.5, 15], [0.7, 40], [0.9, 58], [0.97, 70], [1, 80]] as const;
+function modelPoints(p: number): number {
+  const i = Math.max(1, CURVE.findIndex(([x]) => p <= x));
+  const [x0, y0] = CURVE[i - 1]!;
+  const [x1, y1] = CURVE[i]!;
+  return y0 + ((p - x0) / (x1 - x0)) * (y1 - y0);
 }
 
-function typosquatScore(hostname: string): { hit: boolean; brand?: string } {
-  const base = hostname.replace(/^www\./, '').split('.')[0] ?? hostname;
-  for (const brand of ALEXA_TOP_SAMPLE) {
-    const b = brand.replace('.com', '').replace('.org', '');
-    if (base.includes(b)) continue;
-    const d = levenshtein(base, b);
-    if (d > 0 && d <= 2 && base.length > 3) return { hit: true, brand: brand };
-  }
-  return { hit: false };
+export function levelOf(score: number): LinkScanResult['threatLevel'] {
+  return score >= 70 ? 'dangerous' : score >= 40 ? 'suspicious' : 'safe';
 }
 
-function userTyposquat(hostname: string, trusted: string[]): boolean {
-  const h = hostname.toLowerCase();
-  for (const t of trusted) {
-    const tn = t.replace(/^https?:\/\//, '').split('/')[0] ?? t;
-    const root = tn.split('.')[0] ?? tn;
-    const hb = h.split('.')[0] ?? h;
-    if (hb === root) continue;
-    const d = levenshtein(hb, root);
-    if (d > 0 && d <= 2) return true;
-  }
-  return false;
-}
-
-function brandInSubdomainAbuse(hostname: string): boolean {
-  const parts = hostname.split('.');
-  if (parts.length < 3) return false;
-  const sub = parts[0]?.toLowerCase() ?? '';
-  for (const b of BRAND_KEYWORDS) {
-    if (sub.includes(b) && !hostname.endsWith(`${b}.com`)) {
-      const reg = getRegistrableDomain(hostname);
-      if (reg && !reg.startsWith(b)) return true;
-    }
-  }
-  return false;
-}
-
-export function scanLink(url: string, ctx: LinkScanContext): LinkScanResult {
+export function scoreLink(url: string, signals: LinkSignals): { score: number; reasons: ThreatReason[] } {
   const reasons: ThreatReason[] = [];
   let score = 0;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return {
-      url,
-      threatScore: 100,
-      threatLevel: 'dangerous',
-      reasons: [
-        {
-          code: 'BAD_URL',
-          label: 'Invalid URL',
-          severity: 'high',
-          description: 'Could not parse URL',
-        },
-      ],
-      mlConfidence: 0,
-      homographDetected: false,
-      sslValid: false,
-      redirectChain: ctx.redirectChain ?? [],
-      finalDestination: ctx.expandedUrl ?? url,
-    };
-  }
-
-  const protocol = parsed.protocol.toLowerCase();
-  if (protocol === 'javascript:' || protocol === 'data:') {
-    reasons.push({
-      code: 'DANGEROUS_SCHEME',
-      label: 'Dangerous URL scheme',
-      severity: 'critical',
-      description: `${protocol} links can execute code or embed content`,
-    });
-    score += 90;
-  }
-
-  const host = normalizeDomain(parsed.hostname);
-  const homograph = detectHomograph(parsed.hostname);
-  if (homograph.detected) {
-    reasons.push({
-      code: 'HOMOGRAPH',
-      label: 'Homograph / confusable characters',
-      severity: 'high',
-      description: homograph.detail,
-    });
-    score += 30;
-  }
-
-  if (isIpHost(host)) {
-    reasons.push({
-      code: 'IP_HOST',
-      label: 'IP address host',
-      severity: 'medium',
-      description: 'Phishing often uses raw IPs',
-    });
-    score += 25;
-  }
-
-  const ent = urlEntropy(url);
-  if (ent > 0.72) {
-    reasons.push({
-      code: 'HIGH_ENTROPY',
-      label: 'High URL entropy',
-      severity: 'medium',
-      description: 'Long or random-looking URL path',
-    });
-    score += 15;
-  }
-
-  const parts = host.split('.');
-  if (parts.length > 4) {
-    reasons.push({
-      code: 'DEEP_SUBDOMAIN',
-      label: 'Deep subdomain chain',
-      severity: 'low',
-      description: 'Unusually nested subdomains',
-    });
-    score += 10;
-  }
-
-  const tld = (parse(host).publicSuffix ?? '').split('.').pop() ?? '';
-  if (SUSPICIOUS_TLDS.has(tld)) {
-    reasons.push({
-      code: 'SUSPICIOUS_TLD',
-      label: 'Suspicious TLD',
-      severity: 'medium',
-      description: `.${tld} is frequently abused`,
-    });
-    score += 18;
-  }
-
-  for (const fh of FREE_HOSTING_HINTS) {
-    if (host.endsWith(fh)) {
-      reasons.push({
-        code: 'FREE_HOSTING',
-        label: 'Free hosting domain',
-        severity: 'low',
-        description: `Host ends with ${fh}`,
-      });
-      score += 12;
-    }
-  }
-
-  const ty = typosquatScore(host);
-  if (ty.hit) {
-    reasons.push({
-      code: 'TYPOSQUAT',
-      label: 'Possible typosquatting',
-      severity: 'high',
-      description: `Similar to known brand ${ty.brand}`,
-    });
-    score += 35;
-  }
-
-  if (ctx.trustedDomains?.length && userTyposquat(host, ctx.trustedDomains)) {
-    reasons.push({
-      code: 'USER_TYPOSQUAT',
-      label: 'Lookalike to your trusted domain',
-      severity: 'high',
-      description: 'Configured trusted domain similarity',
-    });
-    score += 40;
-  }
-
-  if (brandInSubdomainAbuse(host)) {
-    reasons.push({
-      code: 'BRAND_SUBDOMAIN',
-      label: 'Brand name in subdomain only',
-      severity: 'medium',
-      description: 'Brand referenced in subdomain, not registrable domain',
-    });
-    score += 22;
-  }
-
-  const regDomain = getRegistrableDomain(url);
-  if (regDomain && ctx.allowlistDomains.some((d) => regDomain.endsWith(d.toLowerCase()))) {
-    score = Math.min(score, 15);
-  }
-  if (regDomain && ctx.blocklistDomains.some((d) => regDomain.endsWith(d.toLowerCase()))) {
-    score = Math.max(score, 85);
-    reasons.push({
-      code: 'BLOCKLIST',
-      label: 'User blocklist',
-      severity: 'critical',
-      description: 'Domain on your blocklist',
-    });
-  }
-
-  if (ctx.feedUrls.has(url) || (regDomain && ctx.feedUrls.has(`https://${regDomain}/`))) {
-    reasons.push({
-      code: 'FEED_MATCH',
-      label: 'Known phishing feed',
-      severity: 'critical',
-      description: 'Matched threat intelligence feed',
-    });
-    score = Math.max(score, 80);
-  }
-
-  const shortener = URL_SHORTENERS.has(host.replace(/^www\./, ''));
-  if (shortener) {
-    reasons.push({
-      code: 'URL_SHORTENER',
-      label: 'URL shortener',
-      severity: 'low',
-      description: 'Destination should be expanded before trusting',
-    });
-    score += 12;
-  }
-
-  if (typeof ctx.mlScore === 'number') {
-    score += ctx.mlScore * 0.25;
-    if (ctx.mlScore > 70) {
-      reasons.push({
-        code: 'ML_PHISH',
-        label: 'ML phishing signal',
-        severity: 'high',
-        description: 'Neural model flagged this URL',
-      });
-    }
-  }
-
-  if (ctx.virusTotal && ctx.virusTotal.total > 0) {
-    const ratio = ctx.virusTotal.positives / ctx.virusTotal.total;
-    score += ratio * 100 * 0.2;
-    if (ctx.virusTotal.positives > 10) score = Math.max(score, 85);
-    if (ctx.virusTotal.positives > 0) {
-      reasons.push({
-        code: 'VIRUSTOTAL',
-        label: 'VirusTotal detections',
-        severity: ratio > 0.2 ? 'high' : 'medium',
-        description: `${ctx.virusTotal.positives}/${ctx.virusTotal.total} engines`,
-      });
-    }
-  }
-
-  if (ctx.safeBrowsingMatches && ctx.safeBrowsingMatches > 0) {
-    score = Math.max(score, 75);
-    reasons.push({
-      code: 'SAFE_BROWSING',
-      label: 'Safe Browsing match',
-      severity: 'critical',
-      description: 'Google Safe Browsing reported threats',
-    });
-  }
-
-  const chain = ctx.redirectChain ?? [];
-  if (chain.length > 3) {
-    reasons.push({
-      code: 'LONG_REDIRECT',
-      label: 'Long redirect chain',
-      severity: 'medium',
-      description: `More than 3 hops (${chain.length})`,
-    });
-    score += 15;
-  }
-
-  if (ctx.domainAgeDays !== undefined && ctx.domainAgeDays < 90) {
-    reasons.push({
-      code: 'NEW_DOMAIN',
-      label: 'Recently registered domain',
-      severity: 'medium',
-      description: `Approx. ${ctx.domainAgeDays} days old`,
-    });
-    score += Math.max(0, 25 - ctx.domainAgeDays / 5);
-  }
-
-  if (ctx.sslValid === false) {
-    reasons.push({
-      code: 'SSL',
-      label: 'TLS issues',
-      severity: 'medium',
-      description: 'Certificate not valid/trusted',
-    });
-    score += 15;
-  }
-
-  score = Math.min(100, Math.round(score));
-
-  return {
-    url,
-    threatScore: score,
-    threatLevel: levelFromScore(score),
-    reasons,
-    mlConfidence: ctx.mlConfidence ?? 0,
-    virusTotalResult: ctx.virusTotal
-      ? { positives: ctx.virusTotal.positives, total: ctx.virusTotal.total }
-      : undefined,
-    homographDetected: homograph.detected,
-    domainAge: ctx.domainAgeDays,
-    sslValid: ctx.sslValid ?? true,
-    redirectChain: chain,
-    finalDestination: ctx.expandedUrl ?? url,
+  const add = (points: number, severity: ThreatReason['severity'], code: string, label: string, description: string) => {
+    score += points;
+    reasons.push({ code, label, severity, description });
   };
+
+  const u = new URL(url);
+  const host = u.hostname.replace(/^www\./, '');
+  const site = siteOf(host);
+  const pathAndQuery = decodeSafely(u.pathname + u.search);
+
+  if (signals.feed === 'link') {
+    add(90, 'critical', 'FEED_LINK', 'Reported phishing link', 'This exact link is on a phishing blocklist.');
+  } else if (signals.feed === 'site') {
+    add(82, 'critical', 'FEED_SITE', 'Reported phishing site', 'Other links on this site are on a phishing blocklist.');
+  }
+
+  const vt = signals.virusTotal;
+  if (vt && vt.positives > 0) {
+    add(vt.positives >= 3 ? 75 : 30, vt.positives >= 3 ? 'critical' : 'medium', 'VIRUSTOTAL',
+      `VirusTotal: ${vt.positives} detections`, `${vt.positives} of ${vt.total} security vendors flagged this link.`);
+  }
+
+  if (u.username) {
+    add(40, 'high', 'HIDDEN_HOST', 'Misleading address', `The real site is ${host}, not the name before the @ sign.`);
+  }
+
+  if (signals.popular) {
+    // The site itself is trustworthy, but on shared hosts the page may not be
+    if (signals.shared) {
+      const brand = brandIn(pathAndQuery);
+      if (brand && ACCOUNT_WORDS.test(pathAndQuery) && !site.label.includes(brand)) {
+        add(50, 'high', 'BRAND_IN_PATH', `Uses the name "${brand}"`, `Anyone can publish on ${host}. This page is not run by ${brand}.`);
+      }
+      if (URL_SHORTENERS.has(host)) {
+        add(10, 'low', 'URL_SHORTENER', 'Shortened link', 'The real destination is hidden until you open it.');
+      }
+    }
+    return { score: Math.min(100, Math.round(score)), reasons };
+  }
+
+  const points = modelPoints(signals.mlScore);
+  score += points;
+  if (points >= 40) {
+    reasons.push({
+      code: 'ML_PHISH', label: 'Address resembles known phishing', severity: points >= 58 ? 'high' : 'medium',
+      description: `The link model gives this address a ${Math.round(signals.mlScore * 100)}% phishing likelihood.`,
+    });
+  }
+
+  if (site.isIp) {
+    add(35, 'high', 'IP_HOST', 'Number instead of a name', 'Real companies use a domain name, not a raw IP address.');
+  } else {
+    const lookalike = lookalikeBrand(host);
+    const brand = brandIn(host);
+    // paypal.com.cy or google.github.io: the brand is the site's whole name, so it is probably theirs
+    const ownName = brand !== null && site.label === brand;
+    if (lookalike) {
+      add(50, 'critical', 'LOOKALIKE', `Imitates "${lookalike}"`, `The address is written to look like ${lookalike}, but it is ${site.domain}.`);
+    } else if (brand && !ownName) {
+      const account = ACCOUNT_WORDS.test(host + pathAndQuery);
+      if (account || !signals.hosted) {
+        add(account ? 45 : 25, 'high', 'BRAND_ELSEWHERE', `Uses the name "${brand}"`, `This site is ${site.domain}, which does not belong to ${brand}.`);
+      }
+    }
+    if (ownName && !signals.hosted) {
+      add(15, 'medium', 'UNCONFIRMED_BRAND', `Unconfirmed "${brand}" address`, `${site.domain} is not a well-known ${brand} address.`);
+    }
+    if (SUSPICIOUS_TLD.test(host)) {
+      add(10, 'low', 'SUSPICIOUS_TLD', 'Often abused domain ending', `.${host.split('.').pop()} addresses are cheap and often used for scams.`);
+    }
+    if (signals.hosted && ACCOUNT_WORDS.test(host)) {
+      add(12, 'medium', 'FREE_HOSTING', 'Account page on free hosting', 'Anyone can open a site here under any name.');
+    }
+  }
+
+  if (PROGRAM_FILE.test(u.pathname)) {
+    add(20, 'medium', 'PROGRAM_FILE', 'Downloads a program', 'Only run programs from sites you trust.');
+  }
+  if (u.protocol === 'http:') {
+    add(3, 'low', 'NOT_HTTPS', 'Not encrypted', 'Anything you type on this page can be read by others.');
+  }
+
+  const order = { critical: 0, high: 1, medium: 2, low: 3 };
+  reasons.sort((a, b) => order[a.severity] - order[b.severity]);
+  return { score: Math.min(100, Math.round(score)), reasons };
+}
+
+function decodeSafely(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }

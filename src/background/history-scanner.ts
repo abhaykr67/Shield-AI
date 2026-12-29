@@ -1,5 +1,5 @@
 // history-scanner.ts
-import { checkFeedlists } from './threat-feed';
+import { checkFeeds } from './threat-feed';
 
 export async function scanBrowserHistory(): Promise<any> {
   try {
@@ -9,7 +9,7 @@ export async function scanBrowserHistory(): Promise<any> {
     
     const threats = [];
     for (const url of urls) {
-      if (await checkFeedlists(url)) {
+      if (URL.canParse(url) && (await checkFeeds(url))) {
         const item = items.find(i => i.url === url);
         threats.push({ url, visitCount: item?.visitCount || 1, lastVisit: new Date(item?.lastVisitTime || 0).toISOString() });
       }

@@ -1,5 +1,5 @@
 /**
- * npm run setup — downloads datasets & models into public/ (bundled with the extension).
+ * npm run setup — downloads datasets into public/ (bundled with the extension) and data/ (used by scripts).
  * Requires Node.js 18+ and: npm i (includes unzipper devDependency).
  */
 
@@ -14,10 +14,9 @@ import crypto from 'crypto';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 const DATASETS_DIR = path.join(ROOT, 'public', 'datasets');
-const MODELS_DIR = path.join(ROOT, 'public', 'models');
 
 fs.mkdirSync(DATASETS_DIR, { recursive: true });
-fs.mkdirSync(MODELS_DIR, { recursive: true });
+fs.mkdirSync(path.join(ROOT, 'data'), { recursive: true });
 
 const downloads = [
   {
@@ -43,9 +42,9 @@ const downloads = [
     dest: path.join(DATASETS_DIR, 'phishing-new-today.txt'),
   },
   {
-    name: 'Tranco Top 1M domains (legitimate allowlist)',
+    name: 'Tranco Top 1M domains (source of the popular site list)',
     url: 'https://tranco-list.eu/top-1m.csv.zip',
-    dest: path.join(DATASETS_DIR, 'top-1m-domains.csv'),
+    dest: path.join(ROOT, 'data', 'top-1m-domains.csv'),
     unzip: true,
     zipEntry: 'top-1m.csv',
   },
@@ -68,41 +67,6 @@ const downloads = [
     name: 'Enron spam/ham email dataset (CSV)',
     url: 'https://raw.githubusercontent.com/MWiechmann/enron_spam_data/main/enron_spam_data.csv',
     dest: path.join(DATASETS_DIR, 'spam-emails.csv'),
-  },
-  {
-    name: 'ONNX phishing URL classifier (pirocheto)',
-    url: 'https://huggingface.co/pirocheto/phishing-url-detection/resolve/main/model.onnx',
-    dest: path.join(MODELS_DIR, 'phishing-url-model.onnx'),
-  },
-  {
-    name: 'DistilBERT model config (Xenova)',
-    url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/config.json',
-    dest: path.join(MODELS_DIR, 'sentiment', 'config.json'),
-  },
-  {
-    name: 'DistilBERT tokenizer (Xenova)',
-    url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/tokenizer.json',
-    dest: path.join(MODELS_DIR, 'sentiment', 'tokenizer.json'),
-  },
-  {
-    name: 'DistilBERT tokenizer config',
-    url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/tokenizer_config.json',
-    dest: path.join(MODELS_DIR, 'sentiment', 'tokenizer_config.json'),
-  },
-  {
-    name: 'DistilBERT special tokens map',
-    url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/special_tokens_map.json',
-    dest: path.join(MODELS_DIR, 'special_tokens_map.json'),
-  },
-  {
-    name: 'DistilBERT vocab.txt',
-    url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/vocab.txt',
-    dest: path.join(MODELS_DIR, 'vocab.txt'),
-  },
-  {
-    name: 'DistilBERT quantized ONNX model',
-    url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/onnx/model_quantized.onnx',
-    dest: path.join(MODELS_DIR, 'sentiment', 'onnx', 'model_quantized.onnx'),
   },
 ];
 

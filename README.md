@@ -9,8 +9,6 @@
 
 ![Machine Learning](https://img.shields.io/badge/Machine-Learning-orange?style=for-the-badge)
 
-![ONNX](https://img.shields.io/badge/ONNX-Runtime-005CED?style=for-the-badge)
-
 ![OCR](https://img.shields.io/badge/OCR-Tesseract-green?style=for-the-badge)
 
 ![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)
@@ -54,12 +52,12 @@ This hybrid approach enables the extension to detect modern social engineering a
 
 ## Tech Stack
 
-- JavaScript
+- TypeScript, React
 - HTML & CSS
 - Vite
 - Chrome Extension API
-- ONNX Runtime
-- OCR
+- Custom URL model (logistic regression, 87 KB, runs on the device)
+- Tesseract OCR
 - Tailwind CSS
 - Playwright
 
@@ -163,7 +161,7 @@ The extension continuously captures webpages, emails, URLs, and image content fo
 ## ⚙ Installation
 
 ```bash
-git clone https://github.com/vsinghal04/Shield-AI.git
+git clone https://github.com/abhaykr67/Shield-AI.git
 ```
 
 ```bash
@@ -183,6 +181,33 @@ chrome://extensions
 Enable **Developer Mode** and click **Load unpacked**.
 
 Select the generated **dist** folder to install the extension.
+
+---
+
+## Detection accuracy
+
+Measured on 29 December 2026 on samples that were not used for training:
+
+| Sample | Flagged |
+|---|---|
+| 300 phishing links live that day, blocklists switched off | 78% |
+| 1,500 real web pages and home pages (false alarms) | 0.9% |
+| 300 phishing emails | 63% |
+| 310 normal emails (false alarms) | 0.6% |
+| 125 newsletters (false alarms) | 10% |
+
+The newsletters and normal emails date from 2002, so results on current mail may differ. `npm test` checks the link results against `tests/fixtures/links.json`.
+
+## Development
+
+| Command | What it does |
+|---|---|
+| `npx vitest run` | Unit and accuracy tests |
+| `npm run test:e2e` | Builds the extension and tests it in Chromium (first run `npx playwright install chromium`) |
+| `npm run setup` | Downloads fresh phishing and site lists |
+| `npm run lists` | Rebuilds the bundled site lists |
+| `npm run train` | Retrains the URL model |
+
 ---
 
 ## License

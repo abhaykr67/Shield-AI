@@ -27,10 +27,10 @@ export class GmailScanner {
   private async scanEmail(emailBody: HTMLElement): Promise<void> {
     const links = Array.from(emailBody.querySelectorAll<HTMLAnchorElement>('a[href]')).map((a) => a.href);
     const text = emailBody.innerText;
-    const from =
-      document.querySelector('[email]')?.getAttribute('email') ??
-      document.querySelector('.gD[email]')?.getAttribute('email') ??
-      '';
+    // .gD is the sender; other [email] elements can be the user or other recipients
+    const sender = emailBody.closest('.adn')?.querySelector('.gD[email]') ?? document.querySelector('.gD[email]');
+    const address = sender?.getAttribute('email') ?? '';
+    const from = `${sender?.getAttribute('name') ?? ''} <${address}>`;
     const subject = document.querySelector('h2.hP')?.textContent ?? '';
 
     const emailScan = (await chrome.runtime.sendMessage({
@@ -38,7 +38,6 @@ export class GmailScanner {
       from,
       subject,
       body: text,
-      headers: {},
       links,
     }).catch(() => null)) as EmailScanMerged | null;
 
@@ -54,18 +53,21 @@ export class GmailScanner {
 
     await chrome.runtime.sendMessage({
       type: 'UPDATE_SENDER_REPUTATION',
-      email: from,
+      email: address,
       scanResult: {
         threatScore: emailScan.threatScore,
         tactics: emailScan.tactics,
       },
     });
 
-    this.injectThreatBadge(emailScan.threatScore, emailScan.tactics ?? []);
+    this.injectThreatBadge(emailScan.threatScore, [
+      ...(emailScan.reasons ?? []).map((r) => r.label),
+      ...(emailScan.tactics ?? []).map((t) => t.replace(/-/g, ' ')),
+    ]);
     await this.annotateLinks(emailBody, emailScan.linkResults ?? []);
   }
 
-  private injectThreatBadge(score: number | null, tactics: string[]): void {
+  private injectThreatBadge(score: number | null, why: string[]): void {
     document.getElementById('shieldai-gmail-badge')?.remove();
 
     const color = score === null ? '#94a3b8' : score >= 70 ? '#ef4444' : score >= 40 ? '#f59e0b' : '#22c55e';
@@ -82,10 +84,11 @@ export class GmailScanner {
     const strong = document.createElement('strong');
     strong.textContent = label;
     badge.append('🛡️ ShieldAI: ', strong, score === null ? ' (scan failed)' : ` (${score}/100)`);
-    for (const tactic of tactics.slice(0, 2)) {
+    // Explain warnings; a safe email needs no list
+    for (const reason of (score ?? 0) >= 40 ? why.slice(0, 3) : []) {
       const chip = document.createElement('span');
       chip.style.cssText = `background:${color}22;padding:2px 6px;border-radius:3px;margin-left:4px;`;
-      chip.textContent = tactic;
+      chip.textContent = reason;
       badge.append(chip);
     }
     badge.addEventListener('click', () => {

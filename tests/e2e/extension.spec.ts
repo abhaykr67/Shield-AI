@@ -60,11 +60,49 @@ test('country versions of real sites are not mistaken for brand impersonation', 
   expect(await scan('https://paypal.com.evil-login.com/verify')).toBeGreaterThanOrEqual(70);
 });
 
-test('text model works offline', async ({ ext }) => {
-  const scan = (text: string) => ext.send({ type: 'SCAN_TEXT', text });
-  expect((await scan('I hate this awful, horrible product')).sentiment).toBe('threatening');
-  const both = await Promise.all([scan('I love this wonderful product'), scan('This is terrible and I hate it')]);
-  expect(both.map((r) => r.sentiment)).toEqual(['neutral', 'threatening']);
+test('well-known shared sites are safe, but reported links on them are not', async ({ ext }) => {
+  await ext.send({ type: 'REFRESH_FEEDS' });
+  const scan = async (url: string) => (await ext.send({ type: 'SCAN_URL', url })).threatScore;
+  for (const url of ['https://forms.gle/abc', 'https://t.me/durov', 'https://www.surveymonkey.com/', 'https://linktr.ee/x']) {
+    expect(await scan(url), url).toBeLessThan(40);
+  }
+  const reported: string = await ext.page.evaluate(async () => {
+    const { threatUrls } = await chrome.storage.local.get('threatUrls');
+    return 'https://' + threatUrls.find((u: string) => u.startsWith('forms.gle/'));
+  });
+  expect(await scan(reported)).toBeGreaterThanOrEqual(70);
+});
+
+test('privacy mode sends nothing to VirusTotal', async ({ ext }) => {
+  const requests: string[] = [];
+  await ext.context.route('https://www.virustotal.com/**', (r) => {
+    requests.push(r.request().url());
+    return r.fulfill({ json: { data: { attributes: { last_analysis_stats: { malicious: 5, harmless: 60 } } } } });
+  });
+  const vt = { enableVirusTotal: true, virusTotalApiKey: 'test' };
+  await ext.setSettings({ ...vt, privacyMode: true });
+  expect((await ext.send({ type: 'SCAN_URL', url: 'https://example.org/private' })).threatScore).toBe(0);
+  expect(requests).toHaveLength(0);
+  await ext.setSettings(vt);
+  expect((await ext.send({ type: 'SCAN_URL', url: 'https://example.org/public' })).threatScore).toBeGreaterThanOrEqual(70);
+  expect(requests).toHaveLength(1);
+});
+
+test('Gmail: a normal email is safe, and a fake sender name is explained', async ({ ext }) => {
+  const mail = (name: string, email: string, body: string) =>
+    `<h2 class="hP">Hello</h2><div class="adn ads"><span class="gD" name="${name}" email="${email}"></span><div class="a3s aiL">${body}</div></div>`;
+  await ext.context.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+  const badge = async (html: string) => {
+    const tab = await ext.context.newPage();
+    await tab.goto('https://mail.google.com/mail/');
+    await expect(tab.locator('#shieldai-badge')).toBeVisible();
+    await tab.evaluate((h) => document.body.insertAdjacentHTML('beforeend', h), html);
+    return tab.locator('#shieldai-gmail-badge');
+  };
+  await expect(await badge(mail('Asha', 'asha@example.org', 'I finished the report. Lunch tomorrow?'))).toContainText('SAFE');
+  const fake = await badge(mail('PayPal', 'help@random-shop.xyz', 'Your account will be suspended. Verify your account now.'));
+  await expect(fake).toContainText('DANGER');
+  await expect(fake).toContainText('Sender is not "paypal"');
 });
 
 test('aggressive mode blocks every dangerous site until the user leaves the mode', async ({ ext }) => {
