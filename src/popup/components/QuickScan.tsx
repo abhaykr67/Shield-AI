@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { LinkScanResult, TextAnalysisResult } from '../../shared/types';
+import type { TextAnalysis } from '../../analyzers/text-threat-classifier';
+import type { LinkScanResult } from '../../shared/types';
 import { ScanResult } from './ScanResult';
 
 type Mode = 'url' | 'text' | 'email';
@@ -9,7 +10,7 @@ export function QuickScan() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [linkResult, setLinkResult] = useState<LinkScanResult | null>(null);
-  const [textResult, setTextResult] = useState<TextAnalysisResult | null>(null);
+  const [textResult, setTextResult] = useState<TextAnalysis | null>(null);
 
   async function run() {
     setLoading(true);
@@ -20,7 +21,7 @@ export function QuickScan() {
         const r = (await chrome.runtime.sendMessage({ type: 'SCAN_URL', url: input })) as LinkScanResult;
         setLinkResult(r);
       } else {
-        const r = (await chrome.runtime.sendMessage({ type: 'SCAN_TEXT', text: input })) as TextAnalysisResult;
+        const r = (await chrome.runtime.sendMessage({ type: 'SCAN_TEXT', text: input })) as TextAnalysis;
         setTextResult(r);
       }
     } finally {

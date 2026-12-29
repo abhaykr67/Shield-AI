@@ -1,7 +1,8 @@
 /// <reference types="chrome"/>
 
 import { refreshThreatFeeds } from './threat-feed';
-import { scanUrl } from './scan-orchestrator';
+import { clearScanCache, scanUrl } from './scan-orchestrator';
+import { scanImage } from './image-reader';
 import { analyzeText } from '../analyzers/text-threat-classifier';
 import { scanEmail } from './email-merge';
 import { getSettings, saveSettings } from '../shared/storage';
@@ -9,7 +10,6 @@ import { clearThreatLog, getThreatLog } from './db';
 import { scanBrowserHistory } from './history-scanner';
 import { generateThreatReport } from './report-generator';
 import { updateSenderReputation } from './sender-reputation';
-import { recordMarkSafe } from './allowlist-manager';
 import { clearBlockRules, getInterstitialUrl, proceedAnyway } from './mv3-blocker';
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -25,10 +25,14 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'sync' || !changes.settings) return;
-  if (changes.settings.newValue?.protectionMode !== 'aggressive') clearBlockRules().catch(console.error);
+  clearScanCache();
+  const { oldValue, newValue } = changes.settings;
+  const trustChanged = String(oldValue?.allowlistDomains ?? '') !== String(newValue?.allowlistDomains ?? '');
+  if (newValue?.protectionMode !== 'aggressive' || trustChanged) clearBlockRules().catch(console.error);
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.target) return; // for the offscreen page
   dispatch(message, sender)
     .then(sendResponse)
     .catch((err) => sendResponse({ error: String(err) }));
@@ -43,6 +47,9 @@ async function dispatch(message: any, sender: chrome.runtime.MessageSender): Pro
   }
   if (type === 'SCAN_TEXT') {
     return analyzeText(message.text);
+  }
+  if (type === 'SCAN_IMAGE') {
+    return scanImage(message);
   }
   if (type === 'SCAN_EMAIL') {
     return scanEmail(message);
@@ -72,9 +79,6 @@ async function dispatch(message: any, sender: chrome.runtime.MessageSender): Pro
   }
   if (type === 'UPDATE_SENDER_REPUTATION') {
     return updateSenderReputation(message.email, message.scanResult);
-  }
-  if (type === 'MARK_SAFE') {
-    return recordMarkSafe(message.url);
   }
   if (type === 'OPEN_POPUP') {
     if (chrome.action?.openPopup) chrome.action.openPopup();

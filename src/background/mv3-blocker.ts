@@ -2,7 +2,7 @@
 import { scanUrl } from './scan-orchestrator';
 import { getSettings } from '../shared/storage';
 import { createQueue } from '../shared/serial';
-import { getRegistrableDomain } from '../shared/utils';
+import { siteOf } from '../shared/site';
 
 const PROCEED_KEY = 'shieldai_proceed_hosts';
 const DANGEROUS_SCORE = 70;
@@ -26,7 +26,7 @@ export function blockPattern(url: string, linkOnly: boolean): string | null {
     return null;
   }
   if (!/^https?:$/.test(parsed.protocol)) return null;
-  if (NEVER_BLOCK.has(getRegistrableDomain(parsed.hostname) ?? '')) return null;
+  if (NEVER_BLOCK.has(siteOf(parsed.hostname).domain)) return null;
 
   if (linkOnly) {
     parsed.hash = '';

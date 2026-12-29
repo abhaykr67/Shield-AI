@@ -1,6 +1,10 @@
 // content-script.ts — injected into every page
+import { getSettings } from '../shared/storage';
 import { initClipboardMonitor } from './clipboard-monitor';
 import { GmailScanner } from './gmail-scanner';
+import { scanImages } from './image-scanner';
+import { initLinkTooltips, markLink } from './link-marks';
+import { injectPageBadge } from './page-badge';
 import { initPasswordManagerGuard } from './password-manager-guard';
 
 const linkStatsCache = { total: 0, suspicious: 0, danger: 0 };
@@ -18,6 +22,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 async function scanAllLinksAndUpdate() {
+  const settings = await getSettings();
   const anchors = Array.from(document.querySelectorAll('a[href]')).slice(0, 100);
   linkStatsCache.total = anchors.length;
   linkStatsCache.suspicious = 0;
@@ -29,7 +34,7 @@ async function scanAllLinksAndUpdate() {
       const result = await chrome.runtime.sendMessage({ type: 'SCAN_URL', url: href });
       if (result?.threatScore >= 70) linkStatsCache.danger++;
       else if (result?.threatScore >= 40) linkStatsCache.suspicious++;
-      applyLinkStyle(a as HTMLAnchorElement, result);
+      markLink(a as HTMLAnchorElement, result, settings);
     } catch { /* skip */ }
   }
   chrome.runtime.sendMessage({ type: 'LINK_STATS_UPDATE', stats: { ...linkStatsCache } }).catch(() => {});
@@ -39,10 +44,11 @@ async function init() {
   // Guard: skip extension pages
   if (window.location.protocol === 'chrome-extension:' || window.location.protocol === 'chrome:') return;
 
-  const settings = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }).catch(() => null);
+  const settings = await getSettings();
 
-  if (settings?.enableClipboardMonitor !== false) initClipboardMonitor();
-  if (settings?.enablePasswordGuard !== false) initPasswordManagerGuard();
+  if (settings.enableClipboardMonitor) initClipboardMonitor();
+  if (settings.enablePasswordGuard) initPasswordManagerGuard();
+  if (settings.showLinkTooltips) initLinkTooltips();
 
   // Scan current page URL
   const pageResult = await chrome.runtime.sendMessage({ type: 'SCAN_URL', url: window.location.href }).catch(() => null);
@@ -56,9 +62,8 @@ async function init() {
       return;
     }
   }
-  if (pageResult?.threatScore >= 40) showWarningBanner(pageResult);
+  if (pageResult?.threatScore >= 40 && settings.protectionMode !== 'passive') showWarningBanner(pageResult);
 
-  const { injectPageBadge } = await import('./page-badge');
   injectPageBadge(pageResult?.threatScore ?? 0);
 
   // Scan all links automatically on load
@@ -71,27 +76,11 @@ async function init() {
   }
 
   // Gmail-specific
-  if (window.location.hostname === 'mail.google.com' && settings?.scanGmail !== false) {
-    
-    new GmailScanner().start();
+  if (window.location.hostname === 'mail.google.com' && settings.scanGmail) {
+    new GmailScanner(settings).start();
   }
 
-  // QR scan (async, non-blocking)
-  if (settings?.enableQRScanning !== false) {
-    import('../analyzers/qr-code-scanner').then(m => m.scanPageForQRCodes()).catch(() => {});
-  }
-
-  // OCR scan (async, non-blocking)
-  if (settings?.enableOCRScanning !== false) {
-    import('../analyzers/ocr-scanner').then(m => m.scanAllImagesOnPage()).catch(() => {});
-  }
-}
-
-function applyLinkStyle(a: HTMLAnchorElement, result: any) {
-  const color = result.threatScore >= 70 ? '#ef4444' : result.threatScore >= 40 ? '#f59e0b' : null;
-  if (!color) return;
-  a.style.outline = `2px solid ${color}`;
-  a.title = `ShieldAI: ${result.threatScore}/100 — ${(result.reasons || []).map((r: any) => r.label).join(', ')}`;
+  void scanImages(document, settings);
 }
 
 // Page and link data goes in as text, never as HTML: it is attacker-controlled.

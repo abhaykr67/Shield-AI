@@ -26,6 +26,7 @@ function score(url: string): number {
     shared: shared.has(host),
     feed: null, // blocklists are ignored: this measures links nobody has reported yet
     virusTotal: null,
+    safeBrowsing: false,
   }).score;
 }
 const share = (scores: number[], min: number) => scores.filter((s) => s >= min).length / scores.length;

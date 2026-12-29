@@ -1,4 +1,48 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { cleanDomain } from '../../shared/trusted';
 import type { ExtensionSettings } from '../../shared/types';
+
+type Toggle = { [K in keyof ExtensionSettings]: ExtensionSettings[K] extends boolean ? K : never }[keyof ExtensionSettings];
+
+const MODES = {
+  passive: 'Passive: score badge only',
+  standard: 'Standard: warn on pages and links',
+  aggressive: 'Aggressive: also block dangerous pages',
+} as const;
+
+const DETECTION: Array<[Toggle, string]> = [
+  ['enableMLScanning', 'Link model (runs on this device)'],
+  ['highlightSuspiciousLinks', 'Outline suspicious links'],
+  ['showLinkTooltips', 'Explain suspicious links on hover'],
+  ['scanGmail', 'Scan Gmail'],
+  ['enableQRScanning', 'Read QR codes in images'],
+  ['enableOCRScanning', 'Read text in images'],
+  ['enableClipboardMonitor', 'Check links you paste'],
+  ['enablePasswordGuard', 'Warn before typing a password'],
+];
+
+const buttonClass = 'rounded-lg border border-slate-700 bg-slate-800 p-2.5 text-[11px] text-slate-300 hover:bg-slate-700';
+const inputClass = 'rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs';
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className="space-y-2.5 border-t border-slate-800 pt-3">
+      <legend className="pr-2 text-xs font-medium text-slate-400">{title}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+/** Saves when the field loses focus: Chrome limits how often synced settings may be written. */
+function useDraft(value: string, save: (v: string) => void) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return {
+    value: draft,
+    onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
+    onBlur: () => draft !== value && save(draft),
+  };
+}
 
 export function SettingsPanel({
   settings,
@@ -7,232 +51,94 @@ export function SettingsPanel({
   settings: ExtensionSettings;
   onChange: (p: Partial<ExtensionSettings>) => void;
 }) {
+  const vtKey = useDraft(settings.virusTotalApiKey, (v) => onChange({ virusTotalApiKey: v.trim() }));
+  const sbKey = useDraft(settings.safeBrowsingApiKey, (v) => onChange({ safeBrowsingApiKey: v.trim() }));
+  const trusted = useDraft(settings.allowlistDomains.join('\n'), (v) =>
+    onChange({ allowlistDomains: [...new Set(v.split('\n').map(cleanDomain).filter((d) => d !== null))] }),
+  );
+
+  const toggle = (key: Toggle, label: string, disabled = false) => (
+    <label key={key} className={`flex items-center justify-between gap-2 ${disabled ? 'opacity-50' : ''}`}>
+      <span>{label}</span>
+      <input type="checkbox" checked={settings[key]} disabled={disabled} onChange={(e) => onChange({ [key]: e.target.checked })} />
+    </label>
+  );
+
+  async function refreshFeeds() {
+    const r = await chrome.runtime.sendMessage({ type: 'REFRESH_FEEDS' });
+    alert(r?.links ? `Loaded ${r.links} new phishing links.` : 'Could not reach the phishing feeds. The previous list is still in use.');
+  }
+
+  async function scanHistory() {
+    if (!(await chrome.permissions.request({ permissions: ['history'] }))) return;
+    const r = await chrome.runtime.sendMessage({ type: 'SCAN_HISTORY' });
+    alert(r?.error ? 'Could not read your history.' : `Checked ${r.scannedCount} links from the last 30 days.\n${r.threatsFound} are known phishing.`);
+  }
+
+  async function exportReport() {
+    const r = await chrome.runtime.sendMessage({ type: 'GENERATE_REPORT', dateRange: { from: '', to: '' } });
+    const w = window.open('', '_blank');
+    if (w) {
+      w.document.write(r.html);
+      w.document.close();
+    }
+  }
+
+  async function clearLog() {
+    if (!confirm('Clear all threat logs?')) return;
+    const r = await chrome.runtime.sendMessage({ type: 'CLEAR_THREAT_LOG' });
+    alert(r?.ok ? 'Cleared.' : 'Could not clear the log.');
+  }
+
   return (
-    <div className="space-y-3 text-[13px]">
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '20px' }}>
-        <button onClick={() => chrome.runtime.sendMessage({ type: 'REFRESH_FEEDS' })} style={{
-          background: '#1e293b', border: '1px solid #334155', color: '#94a3b8',
-          padding: '10px', borderRadius: '8px', cursor: 'pointer',
-          fontSize: '11px', fontFamily: 'monospace'
-        }}>⟳ Refresh Feeds</button>
-
-        <button onClick={async () => {
-          const r = await chrome.runtime.sendMessage({ type: 'SCAN_HISTORY' });
-          alert(`Scanned ${r.scannedCount} URLs.\nFound ${r.threatsFound} threats in history.`);
-        }} style={{
-          background: '#1e293b', border: '1px solid #334155', color: '#94a3b8',
-          padding: '10px', borderRadius: '8px', cursor: 'pointer',
-          fontSize: '11px', fontFamily: 'monospace'
-        }}>📋 Scan History</button>
-
-        <button onClick={async () => {
-          const r = await chrome.runtime.sendMessage({ type: 'GENERATE_REPORT', dateRange: { from: '', to: '' } });
-          const w = window.open('', '_blank');
-          if (w) { w.document.write(r.html); w.document.close(); }
-        }} style={{
-          background: '#1e293b', border: '1px solid #334155', color: '#94a3b8',
-          padding: '10px', borderRadius: '8px', cursor: 'pointer',
-          fontSize: '11px', fontFamily: 'monospace'
-        }}>📊 Export Report</button>
-
-        <button onClick={async () => {
-          if (!confirm('Clear all threat logs?')) return;
-          const r = await chrome.runtime.sendMessage({ type: 'CLEAR_THREAT_LOG' });
-          alert(r?.ok ? 'Cleared.' : 'Could not clear the log.');
-        }} style={{
-          background: '#1e293b', border: '1px solid #7f1d1d', color: '#ef4444',
-          padding: '10px', borderRadius: '8px', cursor: 'pointer',
-          fontSize: '11px', fontFamily: 'monospace'
-        }}>🗑 Clear Log</button>
-      </div>
+    <div className="space-y-4 text-[13px]">
       <label className="flex flex-col gap-1">
         <span className="text-slate-400">Protection mode</span>
         <select
           className="rounded border border-slate-600 bg-slate-900 px-2 py-1.5"
           value={settings.protectionMode}
-          onChange={(e) =>
-            onChange({ protectionMode: e.target.value as ExtensionSettings['protectionMode'] })
-          }
+          onChange={(e) => onChange({ protectionMode: e.target.value as ExtensionSettings['protectionMode'] })}
         >
-          <option value="passive">Passive</option>
-          <option value="standard">Standard</option>
-          <option value="aggressive">Aggressive</option>
+          {Object.entries(MODES).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
         </select>
       </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Privacy mode (no external lookups)</span>
-        <input
-          type="checkbox"
-          checked={settings.privacyMode}
-          onChange={(e) => onChange({ privacyMode: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Link model (runs on this device)</span>
-        <input
-          type="checkbox"
-          checked={settings.enableMLScanning}
-          onChange={(e) => onChange({ enableMLScanning: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>VirusTotal enrichment</span>
-        <input
-          type="checkbox"
-          checked={settings.enableVirusTotal}
-          onChange={(e) => onChange({ enableVirusTotal: e.target.checked })}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-slate-400">VirusTotal API key (v3)</span>
-        <input
-          className="rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs"
-          value={settings.virusTotalApiKey}
-          onChange={(e) => onChange({ virusTotalApiKey: e.target.value })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Google Safe Browsing</span>
-        <input
-          type="checkbox"
-          checked={settings.enableGoogleSafeBrowsing}
-          onChange={(e) => onChange({ enableGoogleSafeBrowsing: e.target.checked })}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-slate-400">Safe Browsing API key</span>
-        <input
-          className="rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs"
-          value={settings.safeBrowsingApiKey}
-          onChange={(e) => onChange({ safeBrowsingApiKey: e.target.value })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Link tooltips</span>
-        <input
-          type="checkbox"
-          checked={settings.showLinkTooltips}
-          onChange={(e) => onChange({ showLinkTooltips: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Highlight suspicious links</span>
-        <input
-          type="checkbox"
-          checked={settings.highlightSuspiciousLinks}
-          onChange={(e) => onChange({ highlightSuspiciousLinks: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Scan Gmail</span>
-        <input
-          type="checkbox"
-          checked={settings.scanGmail}
-          onChange={(e) => onChange({ scanGmail: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Scan Outlook Web</span>
-        <input
-          type="checkbox"
-          checked={settings.scanOutlook}
-          onChange={(e) => onChange({ scanOutlook: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Expand short URLs (background)</span>
-        <input
-          type="checkbox"
-          checked={settings.autoExpandShortUrls}
-          onChange={(e) => onChange({ autoExpandShortUrls: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>QR code scanning</span>
-        <input
-          type="checkbox"
-          checked={settings.enableQRScanning}
-          onChange={(e) => onChange({ enableQRScanning: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>OCR image text (Tesseract)</span>
-        <input
-          type="checkbox"
-          checked={settings.enableOCRScanning}
-          onChange={(e) => onChange({ enableOCRScanning: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Clipboard paste URL scan</span>
-        <input
-          type="checkbox"
-          checked={settings.enableClipboardMonitor}
-          onChange={(e) => onChange({ enableClipboardMonitor: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Password-field guard</span>
-        <input
-          type="checkbox"
-          checked={settings.enablePasswordGuard}
-          onChange={(e) => onChange({ enablePasswordGuard: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Browser history exposure scan (opt-in)</span>
-        <input
-          type="checkbox"
-          checked={settings.enableHistoryScan}
-          onChange={(e) => onChange({ enableHistoryScan: e.target.checked })}
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        <span>Notifications</span>
-        <input
-          type="checkbox"
-          checked={settings.enableNotifications}
-          onChange={(e) => onChange({ enableNotifications: e.target.checked })}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-slate-400">Threat threshold (0–100)</span>
-        <input
-          type="number"
-          min={0}
-          max={100}
-          className="rounded border border-slate-600 bg-slate-900 px-2 py-1.5"
-          value={settings.threatThreshold}
-          onChange={(e) => onChange({ threatThreshold: Number(e.target.value) })}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-slate-400">Mark-safe → auto-allowlist threshold</span>
-        <input
-          type="number"
-          min={1}
-          max={10}
-          className="rounded border border-slate-600 bg-slate-900 px-2 py-1.5"
-          value={settings.autoAllowlistThreshold}
-          onChange={(e) => onChange({ autoAllowlistThreshold: Number(e.target.value) })}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-slate-400">Trusted domains (typosquat watchlist)</span>
+
+      <Section title="Detection">{DETECTION.map(([key, label]) => toggle(key, label))}</Section>
+
+      <Section title="Trusted sites">
         <textarea
-          className="min-h-[60px] rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs"
-          placeholder="one domain per line"
-          value={settings.trustedDomains.join('\n')}
-          onChange={(e) =>
-            onChange({
-              trustedDomains: e.target.value
-                .split('\n')
-                .map((s) => s.trim())
-                .filter(Boolean),
-            })
-          }
+          aria-label="Trusted sites"
+          className={`${inputClass} min-h-[60px] w-full`}
+          placeholder="One site per line, for example example.com"
+          {...trusted}
         />
-      </label>
+        <p className="text-xs text-slate-400">These sites are never flagged or blocked.</p>
+      </Section>
+
+      <Section title="Online checks (off by default)">
+        <p className="text-xs text-slate-400">These send the links you see to the named service.</p>
+        {toggle('privacyMode', 'Privacy mode: turn all online checks off')}
+        {toggle('expandShortLinks', 'Open short links in the background to see where they lead', settings.privacyMode)}
+        {toggle('enableVirusTotal', 'VirusTotal', settings.privacyMode)}
+        {settings.enableVirusTotal && (
+          <input type="password" autoComplete="off" aria-label="VirusTotal API key" placeholder="VirusTotal API key" className={`${inputClass} w-full`} {...vtKey} />
+        )}
+        {toggle('enableGoogleSafeBrowsing', 'Google Safe Browsing', settings.privacyMode)}
+        {settings.enableGoogleSafeBrowsing && (
+          <input type="password" autoComplete="off" aria-label="Safe Browsing API key" placeholder="Safe Browsing API key" className={`${inputClass} w-full`} {...sbKey} />
+        )}
+      </Section>
+
+      <Section title="Data">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={buttonClass} onClick={() => void refreshFeeds()}>Refresh phishing list</button>
+          <button type="button" className={buttonClass} onClick={() => void scanHistory()}>Check my history</button>
+          <button type="button" className={buttonClass} onClick={() => void exportReport()}>Export Report</button>
+          <button type="button" className={`${buttonClass} !border-red-900 !text-red-400`} onClick={() => void clearLog()}>Clear Log</button>
+        </div>
+      </Section>
     </div>
   );
 }

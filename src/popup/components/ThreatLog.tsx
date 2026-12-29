@@ -8,8 +8,7 @@ export function ThreatLog({ entries }: { entries: ThreatLogEntry[] }) {
     return entries.filter(
       (e) =>
         !s ||
-        (e.url?.toLowerCase().includes(s) ?? false) ||
-        (e.pageTitle?.toLowerCase().includes(s) ?? false),
+        (e.url?.toLowerCase().includes(s) ?? false),
     );
   }, [entries, q]);
 
@@ -76,7 +75,7 @@ export function ThreatLog({ entries }: { entries: ThreatLogEntry[] }) {
     <div className="space-y-3 text-[13px]">
       <input
         className="w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm outline-none focus:border-indigo-500"
-        placeholder="Search URL or title…"
+        placeholder="Search links…"
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
@@ -122,7 +121,7 @@ export function ThreatLog({ entries }: { entries: ThreatLogEntry[] }) {
         {filtered.map((e) => (
           <li key={e.id} className="rounded border border-slate-700/60 bg-slate-900/40 px-2 py-1 font-mono text-[11px]">
             <div className="flex justify-between gap-2">
-              <span className="truncate text-slate-300">{e.url ?? e.pageTitle}</span>
+              <span className="truncate text-slate-300">{e.url}</span>
               <span className="text-slate-500">{e.threatScore}</span>
             </div>
           </li>

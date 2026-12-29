@@ -11,7 +11,7 @@ export function ScanResult({ result }: { result: LinkScanResult }) {
       <ul className="space-y-1 text-[12px] text-slate-300">
         {result.reasons.slice(0, 4).map((r) => (
           <li key={r.code}>
-            <span className="text-slate-500">{r.code}:</span> {r.label}
+            <strong className="font-medium">{r.label}</strong> <span className="text-slate-400">{r.description}</span>
           </li>
         ))}
       </ul>

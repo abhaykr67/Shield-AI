@@ -1,31 +1,26 @@
-export type ProtectionMode = 'passive' | 'standard' | 'aggressive';
-
 export interface ExtensionSettings {
-  protectionMode: ProtectionMode;
+  /** passive: badge only; standard: warnings; aggressive: also block dangerous pages */
+  protectionMode: 'passive' | 'standard' | 'aggressive';
   enableMLScanning: boolean;
-  enableVirusTotal: boolean;
-  virusTotalApiKey: string;
-  enableGoogleSafeBrowsing: boolean;
-  safeBrowsingApiKey: string;
-  showLinkTooltips: boolean;
   highlightSuspiciousLinks: boolean;
+  showLinkTooltips: boolean;
   scanGmail: boolean;
-  scanOutlook: boolean;
-  autoExpandShortUrls: boolean;
-  threatThreshold: number;
   enableQRScanning: boolean;
   enableOCRScanning: boolean;
   enableClipboardMonitor: boolean;
   enablePasswordGuard: boolean;
-  enableHistoryScan: boolean;
-  enableNotifications: boolean;
-  allowlistDomains: string[];
-  blocklistDomains: string[];
+  /** Turns off every online lookup below */
   privacyMode: boolean;
-  trustedDomains: string[];
-  dailyDigest: boolean;
-  autoAllowlistThreshold: number;
+  expandShortLinks: boolean;
+  enableVirusTotal: boolean;
+  virusTotalApiKey: string;
+  enableGoogleSafeBrowsing: boolean;
+  safeBrowsingApiKey: string;
+  /** Sites the user trusts; never flagged */
+  allowlistDomains: string[];
 }
+
+export type ThreatLevel = 'safe' | 'suspicious' | 'dangerous';
 
 export interface ThreatReason {
   code: string;
@@ -34,147 +29,27 @@ export interface ThreatReason {
   description: string;
 }
 
-export interface VTResult {
-  positives: number;
-  total: number;
-  permalink?: string;
-}
-
-export interface SBResult {
-  matches: Array<{ threatType: string; platformType: string }>;
-}
-
 export interface LinkScanResult {
   url: string;
   threatScore: number;
-  threatLevel: 'safe' | 'suspicious' | 'dangerous';
+  threatLevel: ThreatLevel;
   reasons: ThreatReason[];
-  mlConfidence: number;
-  virusTotalResult?: VTResult;
-  safeBrowsingResult?: SBResult;
-  homographDetected: boolean;
-  domainAge?: number;
-  sslValid: boolean;
-  redirectChain: string[];
-  finalDestination: string;
-  tactics?: string[];
+  mlScore: number;
 }
 
-export type DetectedTactic =
-  | 'urgency-pressure'
-  | 'fear-threat'
-  | 'authority-impersonation'
-  | 'reward-bait'
-  | 'curiosity-hook'
-  | 'social-proof'
-  | 'reciprocity'
-  | 'scarcity'
-  | 'personal-info-request'
-  | 'credential-request'
-  | 'payment-request'
-  | 'invoice-scam'
-  | 'job-scam'
-  | 'romance-scam'
-  | 'tech-support-scam'
-  | 'gift-card-demand';
-
-export interface TextAnalysisResult {
-  overallScore: number;
-  tactics: DetectedTactic[];
-  sentiment: 'neutral' | 'fearful' | 'urgent' | 'threatening' | 'enticing';
-  personalInfoRequested: string[];
-  impersonatedEntities: string[];
-  urgencyLevel: number;
-  grammarScore: number;
-  translationIndicators: boolean;
-  manipulationTechniques: string[];
-  aiGenerationLikelihood?: number;
-}
-
-export interface EmailHeaderAnalysis {
-  spfResult: 'pass' | 'fail' | 'neutral' | 'unknown';
-  dkimResult: 'pass' | 'fail' | 'unknown';
-  dmarcResult: 'pass' | 'fail' | 'none' | 'unknown';
-  fromHeaderMismatch: boolean;
-  replyToMismatch: boolean;
-  receivedChainSuspicious: boolean;
-  spoofedDomain: boolean;
-  displayNameSpoofing: boolean;
-  senderReputation: number;
-}
-
-export interface EmailScanMerged {
+export interface EmailScanResult {
   threatScore: number;
-  threatLevel: LinkScanResult['threatLevel'];
+  threatLevel: ThreatLevel;
+  reasons: ThreatReason[];
   tactics: string[];
-  text: TextAnalysisResult;
-  headers: EmailHeaderAnalysis;
   linkResults: LinkScanResult[];
-  reasons: ThreatReason[];
-}
-
-export interface QRScanResult {
-  sourceImage: string;
-  decodedUrl: string;
-  scanResult: LinkScanResult;
-  isQuishing: boolean;
-}
-
-export interface HistoryThreat {
-  url: string;
-  visitCount: number;
-  lastVisit: string;
-  threatType: string;
-}
-
-export interface HistoryScanReport {
-  scannedCount: number;
-  threatsFound: number;
-  threats: HistoryThreat[];
-  scanDate: string;
-  recommendation: string;
-}
-
-export interface ThreatLogRecord {
-  id?: number;
-  timestamp: number;
-  threatScore: number;
-  threatLevel: LinkScanResult['threatLevel'];
-  url?: string;
-  text?: string;
-  tactics: string[];
-  source?: string;
 }
 
 export interface ThreatLogEntry {
-  id: string;
-  timestamp: number;
+  id: number;
+  timestamp: string;
   url?: string;
-  pageTitle?: string;
   threatScore: number;
-  threatLevel: 'safe' | 'suspicious' | 'dangerous';
+  threatLevel: ThreatLevel;
   categories: string[];
-  source: 'page' | 'manual' | 'gmail' | 'feed';
-}
-
-export interface PageScanSummary {
-  url: string;
-  linksFound: number;
-  suspiciousCount: number;
-  dangerCount: number;
-  pageThreatScore: number;
-  recentThreats: ThreatLogEntry[];
-}
-
-export interface EmailAnalysis {
-  text: TextAnalysisResult;
-  headers: EmailHeaderAnalysis;
-  links: LinkScanResult[];
-  overallScore: number;
-}
-
-export interface AttachmentInfo {
-  filename: string;
-  mimeType: string;
-  size?: number;
 }

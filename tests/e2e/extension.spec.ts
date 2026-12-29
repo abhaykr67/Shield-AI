@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, test } from './fixtures';
 
 const PHISHING_EMAIL = `
@@ -61,15 +62,12 @@ test('country versions of real sites are not mistaken for brand impersonation', 
 });
 
 test('well-known shared sites are safe, but reported links on them are not', async ({ ext }) => {
-  await ext.send({ type: 'REFRESH_FEEDS' });
   const scan = async (url: string) => (await ext.send({ type: 'SCAN_URL', url })).threatScore;
   for (const url of ['https://forms.gle/abc', 'https://t.me/durov', 'https://www.surveymonkey.com/', 'https://linktr.ee/x']) {
     expect(await scan(url), url).toBeLessThan(40);
   }
-  const reported: string = await ext.page.evaluate(async () => {
-    const { threatUrls } = await chrome.storage.local.get('threatUrls');
-    return 'https://' + threatUrls.find((u: string) => u.startsWith('forms.gle/'));
-  });
+  const list: Array<{ url: string }> = JSON.parse(fs.readFileSync('data/phishing-urls.json', 'utf8'));
+  const reported = list.find((e) => e.url.startsWith('https://forms.gle/'))!.url;
   expect(await scan(reported)).toBeGreaterThanOrEqual(70);
 });
 
@@ -172,7 +170,7 @@ test('banner and password warning buttons work under a strict page policy', asyn
 
 test('History tab lists threats, reports open, and Clear Log clears only the log', async ({ ext }) => {
   const url = dangerousUrl(ext.port);
-  await ext.send({ type: 'REFRESH_FEEDS' });
+  await ext.page.evaluate(() => chrome.storage.local.set({ liveFeed: { links: [1], hosts: [2] } }));
   await ext.send({ type: 'SCAN_URL', url });
 
   const popup = await ext.context.newPage();
@@ -192,8 +190,110 @@ test('History tab lists threats, reports open, and Clear Log clears only the log
 
   await popup.getByRole('button', { name: /Clear Log/ }).click();
   await expect.poll(() => ext.send({ type: 'GET_THREAT_LOG' })).toEqual([]);
-  const feed = await ext.page.evaluate(
-    async () => (await chrome.storage.local.get('threatUrls')).threatUrls.length,
+  const { liveFeed } = await ext.page.evaluate(() => chrome.storage.local.get('liveFeed'));
+  expect(liveFeed).toEqual({ links: [1], hosts: [2] });
+});
+
+test('reads scam text and QR codes in images from another domain, offline', async ({ ext }) => {
+  test.slow(); // the first image loads the OCR engine
+  const scan = (file: string, options: object) =>
+    ext.send({ type: 'SCAN_IMAGE', src: `http://images.test:${ext.port}/${file}`, ...options });
+  expect(await scan('qr-phishing.png', { qr: true, ocr: false })).toMatchObject({ label: 'QR code leads to a suspicious link' });
+  // Proves reading works, so that null below means "nothing suspicious"
+  expect(await scan('scam-text.png', { qr: true, ocr: true })).toMatchObject({ label: 'Suspicious text in image' });
+  expect(await scan('normal-text.png', { qr: true, ocr: true })).toBeNull();
+
+  const site = await ext.context.newPage();
+  await site.goto(`http://shop.test:${ext.port}/scam-image`);
+  await expect(site.locator('.shieldai-image-badge')).toContainText('Suspicious text in image', { timeout: 60_000 });
+});
+
+test('popup: trusting a site stops warnings, and can be undone', async ({ ext }) => {
+  const url = dangerousUrl(ext.port);
+  const site = await ext.context.newPage();
+  await site.goto(url);
+  await expect(site.locator('#shieldai-banner')).toBeVisible();
+
+  // The popup reads the tab's address, which host permissions must allow without the "tabs" permission
+  const tabUrls = await ext.page.evaluate(async () => (await chrome.tabs.query({})).map((t) => t.url));
+  expect(tabUrls).toContain(url);
+
+  // Open the popup as a page while the site stays the "active tab"
+  const popup = await ext.context.newPage();
+  await popup.addInitScript((tabUrl) => {
+    chrome.tabs.query = ((_q: unknown, cb?: (t: unknown[]) => void) => {
+      const tabs = [{ id: 1, url: tabUrl }];
+      return cb ? cb(tabs) : Promise.resolve(tabs);
+    }) as typeof chrome.tabs.query;
+  }, url);
+  await popup.goto(`chrome-extension://${ext.id}/popup.html`);
+  await expect(popup.getByText('DANGEROUS', { exact: true })).toBeVisible();
+  await popup.getByRole('button', { name: /Trust this site/ }).click();
+  await expect(popup.getByText('SAFE', { exact: true })).toBeVisible();
+  await site.reload();
+  await expect(site.locator('#shieldai-badge')).toBeVisible();
+  await expect(site.locator('#shieldai-banner')).toHaveCount(0);
+
+  await popup.getByRole('button', { name: 'Stop trusting this site' }).click();
+  await expect(popup.getByText('DANGEROUS', { exact: true })).toBeVisible();
+});
+
+test('settings control outlines, tooltips and banners', async ({ ext }) => {
+  await ext.context.route('http://paypal.secure-login.links.xyz/**', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<p style="margin-top:200px"><a href="https://paypa1.com/">pay</a> <a href="https://www.wikipedia.org/">wiki</a></p>' }),
   );
-  expect(feed).toBeGreaterThan(1000);
+  const open = async (settings: object) => {
+    await ext.setSettings(settings);
+    const tab = await ext.context.newPage();
+    await tab.goto('http://paypal.secure-login.links.xyz/verify');
+    await expect(tab.locator('#shieldai-badge')).toBeVisible();
+    return tab;
+  };
+  const outline = (tab: Awaited<ReturnType<typeof open>>) =>
+    tab.locator('a').evaluateAll((links) => links.map((a) => (a as HTMLElement).style.outlineStyle));
+
+  const standard = await open({});
+  await expect.poll(() => outline(standard)).toEqual(['solid', '']);
+  await standard.getByText('pay', { exact: true }).hover();
+  await expect(standard.locator('#shieldai-link-tip')).toContainText('Imitates "paypal"');
+  await expect(standard.locator('#shieldai-banner')).toBeVisible();
+
+  const passive = await open({ protectionMode: 'passive', showLinkTooltips: false });
+  await passive.waitForTimeout(3000); // links are scanned 2 seconds after loading
+  expect(await outline(passive)).toEqual(['', '']);
+  await passive.getByText('pay', { exact: true }).hover();
+  await expect(passive.locator('#shieldai-link-tip')).toHaveCount(0);
+  await expect(passive.locator('#shieldai-banner')).toHaveCount(0);
+});
+
+test('Safe Browsing and short links are checked only when turned on', async ({ ext }) => {
+  await ext.context.route('https://safebrowsing.googleapis.com/**', (r) =>
+    r.fulfill({ json: r.request().postData()?.includes('listed') ? { matches: [{ threatType: 'SOCIAL_ENGINEERING' }] } : {} }),
+  );
+  const scan = (url: string) => ext.send({ type: 'SCAN_URL', url });
+  expect((await scan('https://example.org/listed')).threatScore).toBe(0);
+  await ext.setSettings({ enableGoogleSafeBrowsing: true, safeBrowsingApiKey: 'test' });
+  expect((await scan('https://example.org/listed')).reasons[0].code).toBe('SAFE_BROWSING');
+  expect((await scan('https://example.org/fine')).threatScore).toBe(0);
+
+  await ext.context.route('https://bit.ly/abc', (r) =>
+    r.fulfill({ status: 302, headers: { location: `http://paypal.secure-login.evil.xyz:${ext.port}/verify` } }),
+  );
+  expect((await scan('https://bit.ly/abc')).threatScore).toBeLessThan(40);
+  await ext.setSettings({ expandShortLinks: true });
+  const expanded = await scan('https://bit.ly/abc');
+  expect(expanded.threatScore).toBeGreaterThanOrEqual(70);
+  expect(expanded.reasons[0].label).toContain('Leads to paypal.secure-login.evil.xyz');
+});
+
+test('settings page saves trusted sites and explains an unreachable feed', async ({ ext }) => {
+  const box = ext.page.getByRole('textbox', { name: 'Trusted sites' });
+  await box.fill('https://www.Example.com/some/page\nnot a site\nshop.test');
+  await box.blur();
+  await expect(box).toHaveValue('example.com\nshop.test');
+  const dialog = ext.page.waitForEvent('dialog');
+  void ext.page.getByRole('button', { name: 'Refresh phishing list' }).click();
+  const shown = await dialog;
+  expect(shown.message()).toContain('previous list is still in use');
+  await shown.accept();
 });

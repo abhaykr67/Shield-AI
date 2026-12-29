@@ -1,30 +1,34 @@
 {
   "manifest_version": 3,
   "name": "ShieldAI — Social Attack Defence",
-  "version": "1.0.0",
-  "description": "AI-powered real-time phishing, social engineering, and scam detection",
+  "version": "1.1.0",
+  "description": "Warns about phishing links, scam messages and fake senders. Scanning runs on your device.",
   "permissions": [
-    "activeTab",
     "storage",
-    "notifications",
     "scripting",
-    "history",
-    "identity",
-    "clipboardRead",
     "declarativeNetRequest",
     "alarms",
-    "tabs"
+    "offscreen"
   ],
-  "host_permissions": ["https://*/*", "http://*/*"],
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
   "background": {
     "service_worker": "src/background/service-worker.ts",
     "type": "module"
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["src/content/content-script.ts"],
-      "css": ["src/content/content.css"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/content/content-script.ts"
+      ],
+      "css": [
+        "src/content/content.css"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -40,19 +44,18 @@
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
-  "declarative_net_request": {
-    "rule_resources": [
-      {
-        "id": "shieldai_blocklist",
-        "enabled": true,
-        "path": "rules/blocklist.json"
-      }
-    ]
-  },
   "web_accessible_resources": [
     {
-      "resources": ["models/*", "datasets/*", "warning.html"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "warning.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
+  ],
+  "minimum_chrome_version": "116",
+  "optional_permissions": [
+    "history"
   ]
 }

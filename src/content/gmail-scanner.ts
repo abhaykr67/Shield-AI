@@ -1,10 +1,10 @@
-// Remove unused imports since they have been refactored
-import type { EmailScanMerged, LinkScanResult } from '../shared/types';
+import type { EmailScanResult, ExtensionSettings, LinkScanResult } from '../shared/types';
+import { scanImages } from './image-scanner';
 
 export class GmailScanner {
   private observer: MutationObserver;
 
-  constructor() {
+  constructor(private settings: ExtensionSettings) {
     this.observer = new MutationObserver(() => {
       void this.onDomChange();
     });
@@ -39,7 +39,7 @@ export class GmailScanner {
       subject,
       body: text,
       links,
-    }).catch(() => null)) as EmailScanMerged | null;
+    }).catch(() => null)) as EmailScanResult | null;
 
     if (typeof emailScan?.threatScore !== 'number') {
       // Never show an email we could not check as safe
@@ -47,9 +47,7 @@ export class GmailScanner {
       return;
     }
 
-    // Trigger page-wide scanners asynchronously as they no longer return results directly
-    import('../analyzers/ocr-scanner').then(m => m.scanAllImagesOnPage()).catch(() => {});
-    import('../analyzers/qr-code-scanner').then(m => m.scanPageForQRCodes(emailBody)).catch(() => {});
+    void scanImages(emailBody, this.settings);
 
     await chrome.runtime.sendMessage({
       type: 'UPDATE_SENDER_REPUTATION',
@@ -102,7 +100,7 @@ export class GmailScanner {
   private async annotateLinks(emailBody: HTMLElement, linkResults: LinkScanResult[]): Promise<void> {
     const anchors = emailBody.querySelectorAll<HTMLAnchorElement>('a[href]');
     anchors.forEach((anchor) => {
-      const result = linkResults.find((r) => r.url === anchor.href || r.finalDestination === anchor.href);
+      const result = linkResults.find((r) => r.url === anchor.href);
       if (!result) return;
       const dot = document.createElement('span');
       dot.style.cssText = `

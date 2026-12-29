@@ -39,14 +39,14 @@ This hybrid approach enables the extension to detect modern social engineering a
 
 ## Key Features
 
-- AI-powered scam message detection
-- Suspicious URL analysis
-- OCR-based image scanning
+- Scam message detection
+- Suspicious URL analysis, with a bundled list of 57,000 known phishing links
+- Reads text (English) and QR codes in images, offline
 - Gmail protection
-- Real-time webpage monitoring
-- Risk score generation
-- Warning popups
-- Cross-browser support (Chromium-based browsers)
+- Warnings on dangerous pages, links and password fields
+- Aggressive mode that blocks dangerous pages
+- Trusted sites: one click in the popup when a result is wrong
+- Works in Chromium-based browsers (Chrome 116 or newer)
 
 ---
 
@@ -184,6 +184,30 @@ Select the generated **dist** folder to install the extension.
 
 ---
 
+## Privacy
+
+Pages, emails and images are analysed on your device. There is no ShieldAI server and no tracking.
+
+The extension downloads public phishing lists from OpenPhish and GitHub every six hours. It fetches the images it reads from the same address the page uses, without your cookies.
+
+These checks send links to another service. They are off by default, and privacy mode turns them all off:
+
+| Setting | Sends links to |
+|---|---|
+| Open short links in the background | The short link service |
+| VirusTotal (needs your API key) | VirusTotal |
+| Google Safe Browsing (needs your API key) | Google |
+
+| Chrome permission | Why it is needed |
+|---|---|
+| Read data on all websites | Checking pages, links and Gmail messages |
+| `storage` | Settings and downloaded phishing lists |
+| `declarativeNetRequest` | Blocking dangerous pages in aggressive mode |
+| `scripting` | Counting links on pages opened before the extension was installed |
+| `alarms` | Refreshing the phishing lists |
+| `offscreen` | Reading images in a hidden extension page |
+| `history` (optional) | Asked for only when you click "Check my history" |
+
 ## Detection accuracy
 
 Measured on 29 December 2026 on samples that were not used for training:
@@ -204,9 +228,10 @@ The newsletters and normal emails date from 2002, so results on current mail may
 |---|---|
 | `npx vitest run` | Unit and accuracy tests |
 | `npm run test:e2e` | Builds the extension and tests it in Chromium (first run `npx playwright install chromium`) |
-| `npm run setup` | Downloads fresh phishing and site lists |
-| `npm run lists` | Rebuilds the bundled site lists |
+| `npm run setup` | Downloads missing source lists into `data/` (delete the old files first for fresh copies) |
+| `npm run lists` | Rebuilds the compact lists in `public/datasets/` from `data/` |
 | `npm run train` | Retrains the URL model |
+| `npm run package` | Builds the zip for the Chrome Web Store |
 
 ---
 

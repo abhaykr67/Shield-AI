@@ -1,5 +1,6 @@
 /**
- * npm run setup — downloads datasets into public/ (bundled with the extension) and data/ (used by scripts).
+ * npm run setup — downloads source data into data/. To fetch fresh copies, delete the old files first,
+ * then run npm run lists to rebuild what the extension ships.
  * Requires Node.js 18+ and: npm i (includes unzipper devDependency).
  */
 
@@ -13,60 +14,27 @@ import crypto from 'crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
-const DATASETS_DIR = path.join(ROOT, 'public', 'datasets');
+const DATA_DIR = path.join(ROOT, 'data');
 
-fs.mkdirSync(DATASETS_DIR, { recursive: true });
-fs.mkdirSync(path.join(ROOT, 'data'), { recursive: true });
+fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const downloads = [
   {
     name: 'PhishTank verified phishing URLs',
     url: 'https://data.phishtank.com/data/online-valid.json',
-    dest: path.join(DATASETS_DIR, 'phishing-urls.json'),
+    dest: path.join(DATA_DIR, 'phishing-urls.json'),
   },
   {
     name: 'OpenPhish community feed',
     url: 'https://openphish.com/feed.txt',
-    dest: path.join(DATASETS_DIR, 'openphish-feed.txt'),
-  },
-  {
-    name: 'URLhaus recent malicious URLs (JSON)',
-    url: 'https://urlhaus-api.abuse.ch/v1/urls/recent/limit/1000/',
-    dest: path.join(DATASETS_DIR, 'urlhaus-recent.json'),
-    method: 'POST',
-    body: '',
-  },
-  {
-    name: 'Mitchell Krogza phishing links (today)',
-    url: 'https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-links-NEW-today.txt',
-    dest: path.join(DATASETS_DIR, 'phishing-new-today.txt'),
+    dest: path.join(DATA_DIR, 'openphish-feed.txt'),
   },
   {
     name: 'Tranco Top 1M domains (source of the popular site list)',
     url: 'https://tranco-list.eu/top-1m.csv.zip',
-    dest: path.join(ROOT, 'data', 'top-1m-domains.csv'),
+    dest: path.join(DATA_DIR, 'top-1m-domains.csv'),
     unzip: true,
     zipEntry: 'top-1m.csv',
-  },
-  {
-    name: 'Disposable email domain blocklist',
-    url: 'https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/master/disposable_email_blocklist.conf',
-    dest: path.join(DATASETS_DIR, 'disposable-email-domains.txt'),
-  },
-  {
-    name: 'Homograph Unicode lookalike map',
-    url: 'https://raw.githubusercontent.com/nicowillis/homograph-attack-list/main/homographs.json',
-    dest: path.join(DATASETS_DIR, 'homograph-attacks.json'),
-  },
-  {
-    name: 'ESET social engineering phrases',
-    url: 'https://raw.githubusercontent.com/eset/malware-ioc/master/social_engineering/phrases.txt',
-    dest: path.join(DATASETS_DIR, 'social-engineering-phrases.txt'),
-  },
-  {
-    name: 'Enron spam/ham email dataset (CSV)',
-    url: 'https://raw.githubusercontent.com/MWiechmann/enron_spam_data/main/enron_spam_data.csv',
-    dest: path.join(DATASETS_DIR, 'spam-emails.csv'),
   },
 ];
 
@@ -145,7 +113,7 @@ async function downloadAll() {
       console.log(`FAILED: ${e.message}`);
     }
   }
-  console.log('\n✅ Dataset / model download pass complete.\n');
+  console.log('\n✅ Download pass complete.\n');
 }
 
 downloadAll().catch((e) => {

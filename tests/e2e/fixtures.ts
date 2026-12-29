@@ -22,8 +22,20 @@ interface Extension {
 // never depend on the internet and nothing leaves the machine.
 export const test = base.extend<{ ext: Extension }>({
   ext: async ({}, use) => {
-    const server = http.createServer((_req, res) => {
+    const server = http.createServer((req, res) => {
+      if (req.url?.endsWith('.png')) {
+        // Slow and without CORS headers, like many image servers
+        res.setHeader('content-type', 'image/png');
+        const image = fs.readFileSync(path.join('tests/fixtures', path.basename(req.url)));
+        setTimeout(() => res.end(image), 1500);
+        return;
+      }
       res.setHeader('content-type', 'text/html');
+      if (req.url === '/scam-image') {
+        res.setHeader('content-security-policy', "default-src 'none'; img-src *");
+        res.end(`<p><img src="http://images.test:${port}/scam-text.png"></p>`);
+        return;
+      }
       res.end('<title>Test site</title><h1>Test site</h1><input id="text"><form><input id="pw" type="password"></form>');
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));

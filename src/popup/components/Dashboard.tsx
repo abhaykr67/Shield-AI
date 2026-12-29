@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { getSettings, saveSettings } from "../../shared/storage";
+import { isTrusted, trustDomainOf } from "../../shared/trusted";
 
 export function Dashboard() {
   const [pageScore, setPageScore] = useState<number | null>(null);
@@ -98,6 +100,22 @@ export function Dashboard() {
     }
   };
 
+  const isWebPage = /^https?:/.test(pageUrl);
+  const trusted = isWebPage && settings ? isTrusted(pageUrl, settings.allowlistDomains) : false;
+
+  // Only offered here, not on the page: a website could trick the user into clicking it there.
+  const toggleTrust = async () => {
+    const current = await getSettings();
+    const domain = trustDomainOf(pageUrl);
+    const allowlistDomains = trusted
+      ? current.allowlistDomains.filter((d) => !isTrusted(pageUrl, [d]))
+      : [...current.allowlistDomains, domain];
+    await saveSettings({ allowlistDomains });
+    setSettings({ ...current, allowlistDomains });
+    const result = await chrome.runtime.sendMessage({ type: 'SCAN_URL', url: pageUrl });
+    setPageScore(result?.threatScore ?? null);
+  };
+
   return (
     <div style={{ padding: '16px', fontFamily: 'monospace' }}>
       {/* Score Hero Card */}
@@ -125,6 +143,12 @@ export function Dashboard() {
           <div style={{ fontSize: '11px', color: '#ef4444' }}>✕ {linkStats.danger} dangerous</div>
         </div>
       </div>
+
+      {isWebPage && (
+        <button type="button" onClick={() => void toggleTrust()} className="mb-3 w-full rounded-lg border border-slate-700 py-2 text-xs text-slate-300 hover:bg-slate-800">
+          {trusted ? 'Stop trusting this site' : 'Wrong result? Trust this site'}
+        </button>
+      )}
 
       {/* Protection Mode */}
       <div style={{

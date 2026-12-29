@@ -17,8 +17,9 @@ export async function scanEmail(message: any): Promise<any> {
   const senderResult = checkSender(from, () => senderPopular);
   const linkResults = await Promise.all([...new Set<string>(links)].slice(0, 20).map((url) => scanUrl(url)));
 
-  const worstLink = linkResults.reduce((a, b) => (linkEvidence(b) > linkEvidence(a) ? b : a), { threatScore: 0, reasons: [] });
-  const threatScore = combineEmailScores(textResult.overallScore, senderResult.score, linkEvidence(worstLink));
+  const worstLink = linkResults.sort((a, b) => linkEvidence(b) - linkEvidence(a))[0];
+  const linkScore = worstLink ? linkEvidence(worstLink) : 0;
+  const threatScore = combineEmailScores(textResult.overallScore, senderResult.score, linkScore);
 
   return {
     threatScore,
@@ -26,7 +27,7 @@ export async function scanEmail(message: any): Promise<any> {
     textResult,
     senderResult,
     linkResults,
-    reasons: [...senderResult.reasons, ...(linkEvidence(worstLink) >= 40 ? worstLink.reasons : [])],
+    reasons: [...senderResult.reasons, ...(worstLink && linkScore >= 40 ? worstLink.reasons : [])],
     tactics: textResult.tactics,
   };
 }

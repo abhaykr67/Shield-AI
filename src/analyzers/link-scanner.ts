@@ -16,6 +16,8 @@ export interface LinkSignals {
   /** Known phishing: this exact link, or another link on the same site */
   feed: 'link' | 'site' | null;
   virusTotal: { positives: number; total: number } | null;
+  /** Listed by Google Safe Browsing */
+  safeBrowsing: boolean;
 }
 
 const SUSPICIOUS_TLD = /\.(xyz|top|click|loan|work|gq|ml|cf|tk|ga|buzz|icu|cam|cfd|sbs|rest|lol|cyou|bond)$/;
@@ -53,6 +55,10 @@ export function scoreLink(url: string, signals: LinkSignals): { score: number; r
     add(90, 'critical', 'FEED_LINK', 'Reported phishing link', 'This exact link is on a phishing blocklist.');
   } else if (signals.feed === 'site') {
     add(82, 'critical', 'FEED_SITE', 'Reported phishing site', 'Other links on this site are on a phishing blocklist.');
+  }
+
+  if (signals.safeBrowsing) {
+    add(85, 'critical', 'SAFE_BROWSING', 'Reported by Google Safe Browsing', 'Google lists this link as dangerous.');
   }
 
   const vt = signals.virusTotal;

@@ -42,7 +42,7 @@ const TRACKING = [
   (d: string) => `https://trk.${d}/CL0/https:%2F%2F${d}%2Fblog/1/${token()}`,
 ];
 
-const phish = sample(read('public/datasets/phishing-urls.json').map((e: any) => e.url ?? e), 3);
+const phish = sample(read('data/phishing-urls.json').map((e: any) => e.url ?? e), 3);
 const legit = [
   ...sample(read(legitFile!), 3),
   ...sample(every(50).map((d) => `https://${d}/`), 1),

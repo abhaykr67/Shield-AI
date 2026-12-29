@@ -6,7 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
@@ -24,14 +24,13 @@ try {
   /* */
 }
 
-const isWin = process.platform === 'win32';
-if (isWin) {
-  execSync(
-    `powershell -NoProfile -Command "Compress-Archive -Path '${dist}\\*' -DestinationPath '${out}' -Force"`,
-    { stdio: 'inherit' },
-  );
+const files = fs.readdirSync(dist);
+if (process.platform === 'win32') {
+  // Windows' own tar writes zips with forward slashes; Compress-Archive writes backslashes, which the store misreads
+  const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+  execFileSync(tar, ['-a', '-cf', out, '-C', dist, ...files], { stdio: 'inherit' });
 } else {
-  execSync(`cd ${JSON.stringify(dist)} && zip -r ${JSON.stringify(out)} .`, { stdio: 'inherit' });
+  execFileSync('zip', ['-qr', out, ...files], { cwd: dist, stdio: 'inherit' });
 }
 
 console.log('Created', out);

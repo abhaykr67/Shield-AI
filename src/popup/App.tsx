@@ -37,7 +37,7 @@ export default function App() {
       <header className="border-b border-slate-800 px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-sm font-semibold tracking-tight text-slate-100">ShieldAI</h1>
-          <span className="font-mono text-[11px] text-slate-500">v1.0.0</span>
+          <span className="font-mono text-[11px] text-slate-500">v{chrome.runtime.getManifest().version}</span>
         </div>
         <nav className="mt-3 flex gap-1">
           {(
