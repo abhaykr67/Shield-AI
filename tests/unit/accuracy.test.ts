@@ -69,6 +69,7 @@ describe('messages', () => {
   it('explains what gave a message away, and what to do', () => {
     const { reasons, advice } = analyzeText('Your parcel is held. Share the OTP you received to release it.');
     expect(reasons[0]).toMatchObject({ label: 'Asks for your OTP', quote: expect.stringContaining('Share the OTP') });
+    expect(analyzeText('Your account will be suspended today. Verify now').reasons.map((r) => r.quote)).toContain('Your account will be suspended today.');
     expect(advice).toContain('Do not click, pay or reply');
     expect(analyzeText('See you at lunch').advice).toBeNull();
   });

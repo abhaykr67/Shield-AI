@@ -39,7 +39,7 @@ function buildPatterns(): PatternRule[] {
     { id: 'f2', tactic: 'fear-threat', re: /\bunusual\s+activity\b/i, weight: 0.85 },
     { id: 'f3', tactic: 'fear-threat', re: /\bsecurity\s+(alert|breach|issue)\b/i, weight: 0.9 },
     { id: 'f4', tactic: 'fear-threat', re: /\bunauthorized\s+(access|login)\b/i, weight: 0.95 },
-    { id: 'f5', tactic: 'fear-threat', re: /\byour\s+account\s+will\s+be\b/i, weight: 0.8 },
+    { id: 'f5', tactic: 'fear-threat', re: /\byour\s+account\s+will\s+be\b(\s+\w+){0,2}/i, weight: 0.8 },
     { id: 'f6', tactic: 'fear-threat', re: /\blegal\s+action\b/i, weight: 0.85 },
     { id: 'f7', tactic: 'fear-threat', re: /\bfine(s)?\s+will\s+be\b/i, weight: 0.8 },
     { id: 'f8', tactic: 'fear-threat', re: /\bpermanently\s+(deleted|disabled)\b/i, weight: 0.85 },
