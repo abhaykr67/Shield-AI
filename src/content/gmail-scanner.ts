@@ -40,7 +40,13 @@ export class GmailScanner {
       body: text,
       headers: {},
       links,
-    })) as EmailScanMerged;
+    }).catch(() => null)) as EmailScanMerged | null;
+
+    if (typeof emailScan?.threatScore !== 'number') {
+      // Never show an email we could not check as safe
+      this.injectThreatBadge(null, []);
+      return;
+    }
 
     // Trigger page-wide scanners asynchronously as they no longer return results directly
     import('../analyzers/ocr-scanner').then(m => m.scanAllImagesOnPage()).catch(() => {});
@@ -55,21 +61,15 @@ export class GmailScanner {
       },
     });
 
-    const finalScore = emailScan.threatScore;
-    this.injectThreatBadge(finalScore, emailScan.tactics ?? [], [], []);
+    this.injectThreatBadge(emailScan.threatScore, emailScan.tactics ?? []);
     await this.annotateLinks(emailBody, emailScan.linkResults ?? []);
   }
 
-  private injectThreatBadge(
-    score: number,
-    tactics: string[],
-    ocrThreats: Array<{ threats: string[] }>,
-    qrThreats: unknown[],
-  ): void {
+  private injectThreatBadge(score: number | null, tactics: string[]): void {
     document.getElementById('shieldai-gmail-badge')?.remove();
 
-    const color = score >= 70 ? '#ef4444' : score >= 40 ? '#f59e0b' : '#22c55e';
-    const label = score >= 70 ? 'DANGER' : score >= 40 ? 'SUSPICIOUS' : 'SAFE';
+    const color = score === null ? '#94a3b8' : score >= 70 ? '#ef4444' : score >= 40 ? '#f59e0b' : '#22c55e';
+    const label = score === null ? 'NOT CHECKED' : score >= 70 ? 'DANGER' : score >= 40 ? 'SUSPICIOUS' : 'SAFE';
 
     const badge = document.createElement('div');
     badge.id = 'shieldai-gmail-badge';
@@ -79,18 +79,15 @@ export class GmailScanner {
       font-family:ui-monospace,monospace;font-size:12px;color:${color};
       margin:8px 0;cursor:pointer;flex-wrap:wrap;
     `;
-    badge.innerHTML = `
-      🛡️ ShieldAI: <strong>${label}</strong> (${score}/100)
-      ${tactics
-        .slice(0, 2)
-        .map(
-          (t) =>
-            `<span style="background:${color}22;padding:2px 6px;border-radius:3px;margin-left:4px;">${t}</span>`,
-        )
-        .join('')}
-      ${ocrThreats.length > 0 ? `<span style="color:#f59e0b;margin-left:6px">⚠ Image text flagged</span>` : ''}
-      ${qrThreats.length > 0 ? `<span style="color:#ef4444;margin-left:6px">⚠ QR phishing detected</span>` : ''}
-    `;
+    const strong = document.createElement('strong');
+    strong.textContent = label;
+    badge.append('🛡️ ShieldAI: ', strong, score === null ? ' (scan failed)' : ` (${score}/100)`);
+    for (const tactic of tactics.slice(0, 2)) {
+      const chip = document.createElement('span');
+      chip.style.cssText = `background:${color}22;padding:2px 6px;border-radius:3px;margin-left:4px;`;
+      chip.textContent = tactic;
+      badge.append(chip);
+    }
     badge.addEventListener('click', () => {
       void chrome.runtime.sendMessage({ type: 'OPEN_POPUP' });
     });

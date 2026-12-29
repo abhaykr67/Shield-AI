@@ -5,12 +5,12 @@ import { scanUrl } from './scan-orchestrator';
 import { analyzeText } from '../analyzers/text-threat-classifier';
 import { scanEmail } from './email-merge';
 import { getSettings, saveSettings } from '../shared/storage';
-import { getThreatLog } from './db';
+import { clearThreatLog, getThreatLog } from './db';
 import { scanBrowserHistory } from './history-scanner';
 import { generateThreatReport } from './report-generator';
 import { updateSenderReputation } from './sender-reputation';
 import { recordMarkSafe } from './allowlist-manager';
-import { injectInterstitialIfDangerous } from './mv3-blocker';
+import { clearBlockRules, getInterstitialUrl, proceedAnyway } from './mv3-blocker';
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create('refresh-feeds', { periodInMinutes: 360 });
@@ -23,6 +23,11 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
 });
 
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'sync' || !changes.settings) return;
+  if (changes.settings.newValue?.protectionMode !== 'aggressive') clearBlockRules().catch(console.error);
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   dispatch(message, sender)
     .then(sendResponse)
@@ -30,7 +35,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true; // keeps the message channel open for async response
 });
 
-async function dispatch(message: any, _sender: any): Promise<any> {
+async function dispatch(message: any, sender: chrome.runtime.MessageSender): Promise<any> {
   const type: string = message?.type ?? '';
 
   if (type === 'SCAN_URL') {
@@ -55,6 +60,10 @@ async function dispatch(message: any, _sender: any): Promise<any> {
   if (type === 'GET_THREAT_LOG') {
     return getThreatLog(message.filter);
   }
+  if (type === 'CLEAR_THREAT_LOG') {
+    await clearThreatLog();
+    return { ok: true };
+  }
   if (type === 'SCAN_HISTORY') {
     return scanBrowserHistory();
   }
@@ -72,7 +81,13 @@ async function dispatch(message: any, _sender: any): Promise<any> {
     return { ok: true };
   }
   if (type === 'INTERSTITIAL_CHECK') {
-    return injectInterstitialIfDangerous(message.url);
+    return { warningUrl: await getInterstitialUrl(message.url) };
+  }
+  if (type === 'PROCEED_ANYWAY') {
+    // Only our own warning page may unblock a site
+    if (!sender.url?.startsWith(chrome.runtime.getURL('warning.html'))) return { error: 'Not allowed' };
+    await proceedAnyway(message.url);
+    return { ok: true };
   }
 
   return { error: 'Unknown message type: ' + type };

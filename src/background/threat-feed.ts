@@ -5,6 +5,16 @@ const FEED_URLS = [
   'https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-links-NEW-today.txt',
 ];
 
+let feeds: Promise<{ hosts: Set<string>; urls: Set<string> }> | null = null;
+
+// Kept in memory: reading the 4 MB list from storage for every link takes over 100 ms.
+function getFeeds() {
+  feeds ??= chrome.storage.local
+    .get(['threatHosts', 'threatUrls'])
+    .then(({ threatHosts = [], threatUrls = [] }) => ({ hosts: new Set<string>(threatHosts), urls: new Set<string>(threatUrls) }));
+  return feeds;
+}
+
 export async function refreshThreatFeeds(): Promise<void> {
   const hosts = new Set<string>();
   const urls  = new Set<string>();
@@ -39,6 +49,7 @@ export async function refreshThreatFeeds(): Promise<void> {
     }
   } catch { /* skip */ }
 
+  feeds = Promise.resolve({ hosts, urls });
   await chrome.storage.local.set({
     threatHosts: [...hosts],
     threatUrls:  [...urls],
@@ -50,10 +61,8 @@ export async function refreshThreatFeeds(): Promise<void> {
 
 export async function checkFeedlists(url: string): Promise<boolean> {
   try {
-    const { threatHosts = [], threatUrls = [] } = await chrome.storage.local.get(['threatHosts', 'threatUrls']);
-    const hostname = new URL(url).hostname;
-    if ((threatUrls as string[]).includes(url)) return true;
-    if ((threatHosts as string[]).includes(hostname)) return true;
+    const { hosts, urls } = await getFeeds();
+    return urls.has(url) || hosts.has(new URL(url).hostname);
   } catch { /* malformed url */ }
   return false;
 }

@@ -1,22 +1,20 @@
 // email-merge.ts — combines text + header + link scan results for emails
+// Static imports only: Vite's dynamic-import helper needs a DOM, which service workers do not have.
+import { analyzeText } from '../analyzers/text-threat-classifier';
+import { analyzeHeaders } from '../analyzers/email-header';
+import { scanUrl } from './scan-orchestrator';
 
 export async function scanEmail(message: any): Promise<any> {
   const { from = '', subject = '', body = '', headers = {}, links = [] } = message;
 
-  const [textResult, headerResult, ...linkResults] = await Promise.all([
-    import('../analyzers/text-threat-classifier').then(m => m.analyzeText(`${subject}\n${body}`)),
-    import('../analyzers/email-header').then(m => m.analyzeHeaders(headers, from)),
-    ...links.slice(0, 20).map((url: string) =>
-      import('./scan-orchestrator').then(m => m.scanUrl(url))
-    ),
+  const headerResult = analyzeHeaders(headers, from);
+  const [textResult, ...linkResults] = await Promise.all([
+    analyzeText(`${subject}\n${body}`),
+    ...links.slice(0, 20).map((url: string) => scanUrl(url)),
   ]);
 
   const maxLinkScore = linkResults.reduce((max: number, r: any) => Math.max(max, r?.threatScore || 0), 0);
-  const overallScore = Math.max(
-    textResult?.overallScore || 0,
-    headerResult?.riskScore  || 0,
-    maxLinkScore,
-  );
+  const overallScore = Math.max(textResult.overallScore, headerResult.riskScore, maxLinkScore);
 
   return {
     threatScore: overallScore,
@@ -24,6 +22,6 @@ export async function scanEmail(message: any): Promise<any> {
     textResult,
     headerResult,
     linkResults,
-    tactics: textResult?.tactics || [],
+    tactics: textResult.tactics,
   };
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { crx } from '@crxjs/vite-plugin'
@@ -8,34 +9,25 @@ export default defineConfig({
     react(),
     crx({ manifest }),
     {
-      name: 'strip-sw-preload',
-      generateBundle(_options, bundle) {
-        for (const [fileName, chunk] of Object.entries(bundle)) {
-          if (fileName.includes('service-worker') && chunk.type === 'chunk') {
-            // Remove preload helper import and __vite__mapDeps calls
-            chunk.code = chunk.code
-              .replace(/import\{[^}]+\}from["'][^"']*preload-helper[^"']*["'];?/g, '')
-              .replace(/,__vite__mapDeps\(\[[^\]]*\]\)/g, '')
-              .replace(/__vite__mapDeps\(\[[^\]]*\]\)/g, '[]');
-          }
-        }
-      }
-    }
+      // The text model's library needs its own WebAssembly file, served from inside the extension
+      name: 'bundle-text-model-runtime',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'ort/ort-wasm-simd.wasm',
+          source: readFileSync('node_modules/@xenova/transformers/dist/ort-wasm-simd.wasm'),
+        })
+      },
+    },
   ],
   build: {
     target: 'esnext',
-    modulePreload: false, // ← CRITICAL: disables preload-helper injection
+    modulePreload: false,
     rollupOptions: {
       input: {
         popup: 'popup.html',
         options: 'options.html',
         warning: 'warning.html',
-      },
-      output: {
-        // Prevent Rollup from injecting preload helpers into SW
-        generatedCode: {
-          preset: 'es2015',
-        },
       },
     },
   },

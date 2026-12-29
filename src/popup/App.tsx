@@ -13,35 +13,12 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
   const [logs, setLogs] = useState<ThreatLogEntry[]>([]);
-  const [summary, setSummary] = useState({
-    pageScore: 0,
-    linksFound: 0,
-    suspicious: 0,
-    danger: 0,
-  });
 
   const refresh = useCallback(async () => {
     const s = await getSettings();
     setSettings(s);
     const l = await chrome.runtime.sendMessage({ type: 'GET_THREAT_LOG' }).catch(() => []);
     setLogs(Array.isArray(l) ? l.slice(0, 20) : []);
-    const st = await chrome.storage.local.get('shieldai_last_page_summary');
-    const p = st.shieldai_last_page_summary as
-      | {
-          pageThreatScore?: number;
-          linksFound?: number;
-          suspiciousCount?: number;
-          dangerCount?: number;
-        }
-      | undefined;
-    if (p) {
-      setSummary({
-        pageScore: p.pageThreatScore ?? 0,
-        linksFound: p.linksFound ?? 0,
-        suspicious: p.suspiciousCount ?? 0,
-        danger: p.dangerCount ?? 0,
-      });
-    }
   }, []);
 
   useEffect(() => {
@@ -53,19 +30,6 @@ export default function App() {
   async function updateSettings(p: Partial<ExtensionSettings>) {
     await saveSettings(p);
     setSettings((prev) => ({ ...prev, ...p }));
-  }
-
-  async function scanThisPage() {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab?.url) {
-      chrome.runtime.sendMessage({ type: 'SCAN_URL', url: tab.url })
-        .then((result) => {
-          if (result && typeof result.threatScore === 'number') {
-            setSummary(prev => ({ ...prev, pageScore: result.threatScore }));
-          }
-        })
-        .catch(console.error);
-    }
   }
 
   return (

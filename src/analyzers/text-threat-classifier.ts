@@ -1,8 +1,6 @@
 // text-threat-classifier.ts — NLP + pattern analysis for email/message text
 import { getSettings } from '../shared/storage';
-import { pipeline } from '@xenova/transformers';
-
-let nlpPipeline: any = null;
+import { isNegativeText } from '../ml/text-sentiment';
 
 const URGENCY_PATTERNS = [
   /act\s*(now|immediately|today|fast|quickly)/i,
@@ -138,21 +136,11 @@ export async function analyzeText(text: string): Promise<TextAnalysisResult> {
 
   // ML sentiment (lazy, optional)
   let sentiment = 'neutral';
-  try {
-    
-    const settings = await getSettings();
-    if (!settings?.privacyMode && !settings?.enableMLScanning === false) {
-      if (!nlpPipeline) {
-        
-        nlpPipeline = await pipeline('sentiment-analysis', 'Xenova/distilbert-base-uncased-finetuned-sst-2-english', { quantized: true });
-      }
-      const result = await nlpPipeline(text.slice(0, 512));
-      if (result?.[0]?.label === 'NEGATIVE' && result[0].score > 0.8) {
-        sentiment = 'threatening';
-        score += 10;
-      }
-    }
-  } catch { /* pattern-only */ }
+  const settings = await getSettings();
+  if (!settings.privacyMode && settings.enableMLScanning && (await isNegativeText(text))) {
+    sentiment = 'threatening';
+    score += 10;
+  }
 
   return {
     overallScore: Math.min(score, 100),

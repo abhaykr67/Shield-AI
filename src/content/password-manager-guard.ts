@@ -24,7 +24,7 @@ function showPasswordWarning(url: string, score: number): void {
   ].join(';');
 
   const msg = document.createElement('span');
-  msg.innerHTML = `🔐 <strong>ShieldAI Warning:</strong> Your password manager may fill credentials on a page scoring <strong>${score}/100</strong> threat risk. URL: ${url.slice(0, 80)}`;
+  msg.textContent = `🔐 ShieldAI: This page scores ${score}/100 for threat risk and may be phishing. Do not enter your password. URL: ${url.slice(0, 80)}`;
 
   const actions = document.createElement('div');
   actions.style.cssText = 'display:flex;gap:10px;';
@@ -58,9 +58,9 @@ function attachGuard(input: HTMLInputElement): void {
       void chrome.runtime.sendMessage({ type: 'SCAN_URL', url: pageUrl }).then((raw) => {
         const result = raw as LinkScanResult;
         if (result?.threatScore >= 70) showPasswordWarning(pageUrl, result.threatScore);
-      });
+      }).catch(() => {});
     },
-    { passive: true },
+    { passive: true, once: true },
   );
 }
 

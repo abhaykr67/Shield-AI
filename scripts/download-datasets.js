@@ -75,14 +75,19 @@ const downloads = [
     dest: path.join(MODELS_DIR, 'phishing-url-model.onnx'),
   },
   {
+    name: 'DistilBERT model config (Xenova)',
+    url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/config.json',
+    dest: path.join(MODELS_DIR, 'sentiment', 'config.json'),
+  },
+  {
     name: 'DistilBERT tokenizer (Xenova)',
     url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/tokenizer.json',
-    dest: path.join(MODELS_DIR, 'tokenizer.json'),
+    dest: path.join(MODELS_DIR, 'sentiment', 'tokenizer.json'),
   },
   {
     name: 'DistilBERT tokenizer config',
     url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/tokenizer_config.json',
-    dest: path.join(MODELS_DIR, 'tokenizer_config.json'),
+    dest: path.join(MODELS_DIR, 'sentiment', 'tokenizer_config.json'),
   },
   {
     name: 'DistilBERT special tokens map',
@@ -97,7 +102,7 @@ const downloads = [
   {
     name: 'DistilBERT quantized ONNX model',
     url: 'https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/onnx/model_quantized.onnx',
-    dest: path.join(MODELS_DIR, 'sentiment-model.onnx'),
+    dest: path.join(MODELS_DIR, 'sentiment', 'onnx', 'model_quantized.onnx'),
   },
 ];
 

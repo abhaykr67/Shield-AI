@@ -35,8 +35,10 @@ export function SettingsPanel({
           fontSize: '11px', fontFamily: 'monospace'
         }}>📊 Export Report</button>
 
-        <button onClick={() => {
-          if (confirm('Clear all threat logs?')) chrome.storage.local.clear(() => alert('Cleared.'));
+        <button onClick={async () => {
+          if (!confirm('Clear all threat logs?')) return;
+          const r = await chrome.runtime.sendMessage({ type: 'CLEAR_THREAT_LOG' });
+          alert(r?.ok ? 'Cleared.' : 'Could not clear the log.');
         }} style={{
           background: '#1e293b', border: '1px solid #7f1d1d', color: '#ef4444',
           padding: '10px', borderRadius: '8px', cursor: 'pointer',

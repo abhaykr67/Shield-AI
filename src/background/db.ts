@@ -28,10 +28,15 @@ export async function getThreatLog(filter?: any): Promise<any[]> {
   try {
     const db = await getDB();
     const all = await db.getAll('threat-log');
-    if (!filter) return all.reverse().slice(0, 200);
     return all
-      .filter(l => !filter.minScore || l.threatScore >= filter.minScore)
+      .filter(l => !filter?.minScore || l.threatScore >= filter.minScore)
       .reverse()
-      .slice(0, 200);
+      .slice(0, 200)
+      .map(l => ({ ...l, categories: l.tactics ?? (l.reasons ?? []).map((r: any) => r.label) }));
   } catch { return []; }
+}
+
+export async function clearThreatLog(): Promise<void> {
+  const db = await getDB();
+  await db.clear('threat-log');
 }

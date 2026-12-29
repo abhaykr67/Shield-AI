@@ -1,16 +1,21 @@
 // report-generator.ts — returns HTML string, popup opens it as data: URL
 import { getThreatLog } from './db';
 
+const escapeHtml = (s: unknown) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export async function generateThreatReport(dateRange: { from: string; to: string }): Promise<{ html: string }> {
   
   const logs = await getThreatLog();
+  // A date without a time means the whole day
+  const to = dateRange?.to?.length === 10 ? `${dateRange.to}T23:59:59.999Z` : dateRange?.to;
   const filtered = logs.filter(l =>
     (!dateRange?.from || l.timestamp >= dateRange.from) &&
-    (!dateRange?.to   || l.timestamp <= dateRange.to)
+    (!to || l.timestamp <= to)
   );
 
   const byCategory: Record<string, number> = {};
-  filtered.forEach(l => (l.tactics || []).forEach((t: string) => { byCategory[t] = (byCategory[t] || 0) + 1; }));
+  filtered.forEach(l => l.categories.forEach((t: string) => { byCategory[t] = (byCategory[t] || 0) + 1; }));
 
   const html = `<!DOCTYPE html><html><head><title>ShieldAI Report</title>
 <style>
@@ -30,16 +35,16 @@ export async function generateThreatReport(dateRange: { from: string; to: string
   <div class="stat s">Safe: <strong>${filtered.filter(l=>l.threatScore<40).length}</strong></div>
 </div>
 <h2>Top Threat Categories</h2>
-<table><tr><th>Tactic</th><th>Count</th></tr>
-${Object.entries(byCategory).sort((a,b)=>b[1]-a[1]).map(([t,c])=>`<tr><td>${t}</td><td>${c}</td></tr>`).join('')}
+<table><tr><th>Category</th><th>Count</th></tr>
+${Object.entries(byCategory).sort((a,b)=>b[1]-a[1]).map(([t,c])=>`<tr><td>${escapeHtml(t)}</td><td>${c}</td></tr>`).join('')}
 </table>
 <h2>Recent Threats</h2>
 <table><tr><th>Time</th><th>Score</th><th>URL</th><th>Reasons</th></tr>
 ${filtered.slice(0,100).map(l=>`<tr>
   <td>${new Date(l.timestamp).toLocaleString()}</td>
   <td class="${l.threatScore>=70?'d':l.threatScore>=40?'w':'s'}">${l.threatScore}</td>
-  <td style="word-break:break-all;max-width:200px">${(l.url||'').slice(0,60)}</td>
-  <td>${(l.reasons||[]).map((r:any)=>r.label).join(', ')}</td>
+  <td style="word-break:break-all;max-width:200px">${escapeHtml((l.url||'').slice(0,60))}</td>
+  <td>${escapeHtml((l.reasons||[]).map((r:any)=>r.label).join(', '))}</td>
 </tr>`).join('')}
 </table>
 <p style="color:#475569;font-size:11px">Print (Ctrl+P) to save as PDF.</p>

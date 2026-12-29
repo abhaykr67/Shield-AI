@@ -1,0 +1,62 @@
+import { test as base, chromium, type BrowserContext, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+
+const DIST = path.resolve('dist');
+
+interface Extension {
+  context: BrowserContext;
+  id: string;
+  /** An extension page, for calling chrome.* APIs */
+  page: Page;
+  /** Port of a local site that answers for every *.test and *.xyz host */
+  port: number;
+  send: (message: object) => Promise<any>;
+  setSettings: (settings: object) => Promise<void>;
+}
+
+// Each test gets its own browser profile. All other hosts are unreachable, so results
+// never depend on the internet and nothing leaves the machine.
+export const test = base.extend<{ ext: Extension }>({
+  ext: async ({}, use) => {
+    const server = http.createServer((_req, res) => {
+      res.setHeader('content-type', 'text/html');
+      res.end('<title>Test site</title><h1>Test site</h1><input id="text"><form><input id="pw" type="password"></form>');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const port = (server.address() as AddressInfo).port;
+
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'shieldai-e2e-'));
+    const context = await chromium.launchPersistentContext(profile, {
+      channel: 'chromium',
+      headless: true,
+      args: [
+        `--disable-extensions-except=${DIST}`,
+        `--load-extension=${DIST}`,
+        '--host-resolver-rules=MAP *.test 127.0.0.1, MAP *.xyz 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      ],
+    });
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const id = worker.url().split('/')[2]!;
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${id}/options.html`);
+
+    await use({
+      context,
+      id,
+      page,
+      port,
+      send: (message) => page.evaluate((m) => chrome.runtime.sendMessage(m), message),
+      setSettings: (settings) => page.evaluate((s) => chrome.storage.sync.set({ settings: s }), settings),
+    });
+
+    await context.close();
+    server.close();
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+  },
+});
+
+export { expect } from '@playwright/test';

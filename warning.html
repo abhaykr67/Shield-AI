@@ -42,21 +42,13 @@
   </head>
   <body>
     <h1>⚠️ ShieldAI blocked this page</h1>
-    <p>This URL matched a high threat score in ShieldAI’s cache.</p>
+    <p>This URL was given a high threat score by ShieldAI.</p>
     <p class="url" id="target"></p>
     <p>Score: <strong id="score"></strong> / 100</p>
-    <button class="back" type="button" id="back">Go back</button>
-    <button class="ignore" type="button" id="proceed">I understand the risk</button>
-    <script>
-      const params = new URLSearchParams(window.location.search);
-      const rawUrl = params.get('url') || '';
-      const score = params.get('score') || '?';
-      document.getElementById('target').textContent = rawUrl;
-      document.getElementById('score').textContent = score;
-      document.getElementById('back').addEventListener('click', () => window.history.back());
-      document.getElementById('proceed').addEventListener('click', () => {
-        if (rawUrl) window.location.href = rawUrl;
-      });
-    </script>
+    <div id="actions">
+      <button class="back" type="button" id="back">Go back</button>
+      <button class="ignore" type="button" id="proceed">I understand the risk</button>
+    </div>
+    <script type="module" src="/src/warning/index.ts"></script>
   </body>
 </html>

@@ -2,12 +2,12 @@
 import { isAllowlisted } from './allowlist-manager';
 import { logThreat } from './db';
 import { getSettings } from '../shared/storage';
-import { updateDynamicBlockRules } from './mv3-blocker';
+import { getRegistrableDomain } from '../shared/utils';
+import { blockDangerousUrl } from './mv3-blocker';
 import { classifyUrl } from '../ml/phishing-url-classifier';
 import { checkFeedlists } from './threat-feed';
 import { checkVirusTotal } from './link-reputation';
 
-let feedCache: { hosts: Set<string>; urls: Set<string> } | null = null;
 const scanCache = new Map<string, { result: any; ts: number }>();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
@@ -68,22 +68,17 @@ export async function scanUrl(url: string): Promise<any> {
 
   // Update DNR rules if dangerous + aggressive mode
   try {
-    
-    const settings = await getSettings();
-    if (result.threatScore >= 70 && settings?.protectionMode === 'aggressive') {
-      
-      await updateDynamicBlockRules([url]);
-    }
-  } catch { /* non-critical */ }
+    if (result.threatScore >= 70) await blockDangerousUrl(url, result.threatScore);
+  } catch (e) {
+    console.warn('[ShieldAI] Could not block', url, e);
+  }
 
   return result;
 }
 
 async function runML(url: string): Promise<number> {
-  try {
-    
-    return await classifyUrl(url);
-  } catch { return 0; }
+  if (!(await getSettings()).enableMLScanning) return 0;
+  return classifyUrl(url);
 }
 
 async function checkFeeds(url: string): Promise<boolean> {
@@ -123,7 +118,7 @@ function runHeuristics(url: string): any {
     }
     // Brand in subdomain not in domain
     const brands = ['paypal','google','apple','microsoft','amazon','facebook','netflix','bank','chase','wellsfargo','irs'];
-    const domainRoot = hostname.split('.').slice(-2).join('.');
+    const domainRoot = getRegistrableDomain(hostname) ?? hostname; // amazon.co.uk, not co.uk
     if (brands.some(b => hostname.includes(b) && !domainRoot.includes(b))) {
       reasons.push({ label: 'Brand name in subdomain', severity: 'high' }); score += 45;
     }

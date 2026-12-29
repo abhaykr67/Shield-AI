@@ -57,7 +57,7 @@ export function initClipboardMonitor(): void {
       void chrome.runtime.sendMessage({ type: 'SCAN_URL', url: text }).then((result) => {
         const r = result as LinkScanResult;
         if (r?.threatScore > 40) showPasteWarningToast(text, r);
-      });
+      }).catch(() => {});
     },
     true,
   );
