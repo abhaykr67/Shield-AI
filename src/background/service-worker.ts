@@ -5,19 +5,43 @@ import { clearScanCache, scanUrl } from './scan-orchestrator';
 import { scanImage } from './image-reader';
 import { scanText } from './text-scan';
 import { scanEmail } from './email-merge';
+import { getConsent, onConsentChange } from '../shared/consent';
 import { getSettings, saveSettings } from '../shared/storage';
 import { clearThreatLog, getThreatLog } from './db';
 import { scanBrowserHistory } from './history-scanner';
 import { generateThreatReport } from './report-generator';
 import { clearBlockRules, getInterstitialUrl, proceedAnyway } from './mv3-blocker';
 
-chrome.runtime.onInstalled.addListener(() => {
+/** Marks the toolbar icon while ShieldAI is off, so that nobody thinks they are protected. */
+async function showState(): Promise<void> {
+  await chrome.action.setBadgeText({ text: (await getConsent()) === 'agreed' ? '' : 'OFF' });
+}
+
+async function start(): Promise<void> {
   chrome.alarms.create('refresh-feeds', { periodInMinutes: 360 });
-  refreshThreatFeeds().catch(console.error);
+  await refreshThreatFeeds();
+}
+
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  await showState();
+  const consent = await getConsent();
+  if (consent === 'agreed') return start();
+  // Blocking that an earlier version set up must stop too
+  await clearBlockRules();
+  if (consent === 'not-asked' && (reason === 'install' || reason === 'update')) {
+    await chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+  }
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'refresh-feeds') {
+chrome.runtime.onStartup.addListener(() => void showState()); // Chrome forgets the mark when it closes
+
+onConsentChange((consent) => {
+  void showState();
+  if (consent === 'agreed') start().catch(console.error);
+});
+
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === 'refresh-feeds' && (await getConsent()) === 'agreed') {
     refreshThreatFeeds().catch(console.error);
   }
 });
@@ -39,6 +63,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 async function dispatch(message: any, sender: chrome.runtime.MessageSender): Promise<any> {
+  // Every check goes through here, so nothing is read or kept before the user agrees
+  if ((await getConsent()) !== 'agreed') return { error: 'ShieldAI is off until the user agrees' };
+
   const type: string = message?.type ?? '';
 
   if (type === 'SCAN_URL') {

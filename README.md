@@ -182,13 +182,13 @@ chrome://extensions
 
 Enable **Developer Mode** and click **Load unpacked**.
 
-Select the generated **dist** folder to install the extension.
+Select the generated **dist** folder to install the extension, then click **Agree and turn on** on the page that opens.
 
 ---
 
 ## Privacy
 
-Pages, emails, chats and images are analysed on your device. There is no ShieldAI server and no tracking. The [privacy policy](PRIVACY.md) has the details.
+ShieldAI stays off until the user agrees on the welcome page, which opens after installation. Pages, emails, chats and images are analysed on your device. There is no ShieldAI server and no tracking. The [privacy policy](PRIVACY.md) has the details.
 
 The extension downloads public phishing lists from OpenPhish and GitHub every six hours. It fetches the images it reads from the same address the page uses, without your cookies.
 
@@ -234,6 +234,8 @@ Messages, checked by wording alone (links in them are checked too when the exten
 The emails date from 2002 to 2022, so results on current mail may differ. The Gmail, Outlook and WhatsApp Web layouts are not documented and can change; if warnings stop appearing there, the page scanners need an update. `npm test` checks a sample of links and messages.
 
 ## Development
+
+If ShieldAI starts to read, keep or send something new, update `src/welcome/Welcome.tsx` and `PRIVACY.md`, and raise `CONSENT_VERSION` in `src/shared/consent.ts`. Everyone is then asked again before it runs.
 
 | Command | What it does |
 |---|---|

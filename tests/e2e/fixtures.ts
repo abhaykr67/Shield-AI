@@ -1,4 +1,4 @@
-import { test as base, chromium, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, chromium, expect, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -20,8 +20,10 @@ interface Extension {
 
 // Each test gets its own browser profile. All other hosts are unreachable, so results
 // never depend on the internet and nothing leaves the machine.
-export const test = base.extend<{ ext: Extension }>({
-  ext: async ({}, use) => {
+export const test = base.extend<{ ext: Extension; agree: boolean }>({
+  /** Whether to agree on the welcome page before the test starts */
+  agree: [true, { option: true }],
+  ext: async ({ agree }, use) => {
     const server = http.createServer((req, res) => {
       if (req.url?.endsWith('.png')) {
         // Slow and without CORS headers, like many image servers
@@ -53,6 +55,14 @@ export const test = base.extend<{ ext: Extension }>({
     });
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     const id = worker.url().split('/')[2]!;
+    const isWelcome = (p: Page) => p.url().endsWith('/welcome.html');
+    await expect.poll(() => context.pages().some(isWelcome)).toBe(true);
+    const welcome = context.pages().find(isWelcome)!;
+    if (agree) {
+      await welcome.getByRole('button', { name: 'Agree and turn on' }).click();
+      await expect(welcome.getByText('ShieldAI is on.')).toBeVisible();
+      await welcome.close();
+    }
     const page = await context.newPage();
     await page.goto(`chrome-extension://${id}/options.html`);
 
@@ -71,4 +81,4 @@ export const test = base.extend<{ ext: Extension }>({
   },
 });
 
-export { expect } from '@playwright/test';
+export { expect };

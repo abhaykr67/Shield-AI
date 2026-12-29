@@ -123,7 +123,7 @@ export function SettingsPanel({
       </Section>
 
       <Section title="Online checks (off by default)">
-        <p className="text-xs text-muted">These send the links you see to the named service.</p>
+        <p className="text-xs text-muted">These send links, including the addresses of pages you visit, to the named service.</p>
         {toggle('privacyMode', 'Privacy mode: turn all online checks off')}
         {toggle('expandShortLinks', 'Open short links in the background to see where they lead', settings.privacyMode)}
         {toggle('enableVirusTotal', 'VirusTotal', settings.privacyMode)}
@@ -143,6 +143,7 @@ export function SettingsPanel({
           <button type="button" className="btn" onClick={() => void exportReport()}>Open report</button>
           <button type="button" className="btn !text-danger" onClick={() => void clearLog()}>Clear history</button>
         </div>
+        <a className="inline-block text-brand underline" href="welcome.html" target="_blank">What ShieldAI reads</a>
       </Section>
     </div>
   );

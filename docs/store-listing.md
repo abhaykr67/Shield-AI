@@ -44,7 +44,7 @@ You can also paste any SMS, message or link into the popup to check it.
 If a warning is wrong, open the popup and click "Trust this site".
 
 YOUR PRIVACY
-To warn you, ShieldAI has to read the pages, emails and messages you open. It does this on your device. There is no ShieldAI server, no account, no ads and no tracking, and the developer never sees your data.
+To warn you, ShieldAI has to read the pages, emails and messages you open. It shows you what it reads and stays off until you agree. Checking happens on your device. There is no ShieldAI server, no account, no ads and no tracking, and the developer never sees your data.
 
 Three extra checks can send links to other services: VirusTotal, Google Safe Browsing, and opening short links to see where they lead. They are off until you turn them on. VirusTotal and Google Safe Browsing need your own API key.
 
@@ -136,7 +136,9 @@ Leave the other types unticked. Then tick all three statements: data is not sold
 ## Notes for the reviewer
 
 ```text
-No account is needed. To see a warning, open the ShieldAI popup, choose "Check" and paste:
+No account is needed. A welcome page opens after installation: click "Agree and turn on". ShieldAI does nothing before that.
+
+To see a warning, open the ShieldAI popup, choose "Check" and paste:
 Aapka SBI account aaj band ho jayega. Turant OTP share karo.
 
 To see link checking, paste: http://sbi-kyc-update.xyz/login
@@ -144,7 +146,7 @@ To see link checking, paste: http://sbi-kyc-update.xyz/login
 
 ## Before you submit
 
-- [ ] The extension shows what it reads and asks the user to agree when first installed. The store requires this inside the extension; the description and privacy policy do not count.
+- [x] The extension shows what it reads and asks the user to agree when first installed (`welcome.html`). The store requires this inside the extension; the description and privacy policy do not count.
 - [ ] Issues are turned on in the GitHub repository settings, so that the support and contact links work.
 - [ ] `PRIVACY.md` is on the `main` branch, and its link opens without signing in.
 - [ ] The group agrees on the licence, and there is a `LICENSE` file.

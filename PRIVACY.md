@@ -6,6 +6,7 @@ ShieldAI is a Chrome extension that warns you about phishing links, scam message
 
 **In short**
 
+- ShieldAI stays off until you agree on the welcome page that opens when you install it.
 - ShieldAI checks everything on your device. The developer has no server and never receives your data.
 - There are no ads, no analytics and no tracking. Your data is never sold.
 - Three optional checks send links to other services. They are off until you turn them on.
@@ -31,6 +32,7 @@ You can turn off Gmail, Outlook, WhatsApp Web, image reading, paste checks and p
 | What | Where | How long |
 |---|---|---|
 | Past warnings: the full link, its risk score, the reasons and the time | In this browser only | Until you click "Clear history" in Settings or uninstall ShieldAI |
+| Whether you agreed on the welcome page, and when | In this browser only | Until you uninstall ShieldAI |
 | Your settings, including trusted sites and any API keys you enter | In Chrome's synced storage. If Chrome sync is on, Google copies them to your other devices. | Until you change them or uninstall ShieldAI |
 | Addresses of dangerous sites to block, only in aggressive mode | In this browser only | Until you leave aggressive mode or uninstall ShieldAI |
 | Blocked sites you chose to open anyway | In this browser only | Until you close the browser |
@@ -40,9 +42,9 @@ ShieldAI does not keep the text of your emails or messages, your images, or your
 
 ## What leaves your device
 
-**Always**
+**Once you have agreed**
 
-- **Phishing lists.** When you install it and every six hours after that, ShieldAI downloads public lists of phishing links from [OpenPhish](https://openphish.com/) and [GitHub](https://github.com/mitchellkrogza/Phishing.Database). These requests contain nothing about you or your browsing. As with any download, those services can see your IP address.
+- **Phishing lists.** When you agree and every six hours after that, ShieldAI downloads public lists of phishing links from [OpenPhish](https://openphish.com/) and [GitHub](https://github.com/mitchellkrogza/Phishing.Database). These requests contain nothing about you or your browsing. As with any download, those services can see your IP address.
 - **Images.** To read an image, ShieldAI loads it from the same address the page uses, without your cookies. It usually comes from the browser's cache. If not, the site hosting the image gets a second request for it.
 
 **Only if you turn it on in Settings**
@@ -67,13 +69,14 @@ The use of information received from Google APIs will adhere to the [Chrome Web 
 
 ## Your choices
 
+- **Say no:** choose "Not now" on the welcome page. ShieldAI then reads nothing and downloads nothing.
 - **See your data:** open the History tab in the popup, or export it there.
 - **Delete your data:** click "Clear history" in Settings, and empty the trusted sites and API key boxes.
 - **Remove everything:** uninstalling ShieldAI deletes what it stored in that browser.
 
 ## Changes
 
-If ShieldAI starts to handle data in a new way, this page will be updated and the extension will tell you before the change applies to you.
+If ShieldAI starts to handle data in a new way, this page will be updated, and the extension will stay off until you have seen the change and agreed to it.
 
 ## Contact
 

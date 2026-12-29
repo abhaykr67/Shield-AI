@@ -1,5 +1,6 @@
 // content-script.ts — injected into every page
 import { adviceFor } from '../analyzers/tactics';
+import { whenAgreed } from '../shared/consent';
 import { getSettings } from '../shared/storage';
 import type { LinkScanResult } from '../shared/types';
 import { initClipboardMonitor } from './clipboard-monitor';
@@ -48,6 +49,7 @@ async function init() {
   // Guard: skip extension pages
   if (window.location.protocol === 'chrome-extension:' || window.location.protocol === 'chrome:') return;
 
+  await whenAgreed();
   const settings = await getSettings();
 
   if (settings.enableClipboardMonitor) initClipboardMonitor();

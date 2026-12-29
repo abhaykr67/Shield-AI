@@ -36,6 +36,7 @@ export default defineConfig({
         popup: 'popup.html',
         options: 'options.html',
         warning: 'warning.html',
+        welcome: 'welcome.html',
         offscreen: 'offscreen.html',
       },
     },
