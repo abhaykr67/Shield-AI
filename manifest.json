@@ -1,11 +1,10 @@
 {
   "manifest_version": 3,
   "name": "ShieldAI — Social Attack Defence",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Warns about phishing links, scam messages and fake senders. Scanning runs on your device.",
   "permissions": [
     "storage",
-    "scripting",
     "declarativeNetRequest",
     "alarms",
     "offscreen"
@@ -25,9 +24,6 @@
       ],
       "js": [
         "src/content/content-script.ts"
-      ],
-      "css": [
-        "src/content/content.css"
       ],
       "run_at": "document_idle"
     }

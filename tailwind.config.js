@@ -1,20 +1,19 @@
 /** @type {import('tailwindcss').Config} */
+const color = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
-  content: ['./index.html', './popup.html', './options.html', './src/**/*.{js,ts,jsx,tsx}'],
+  content: ['./popup.html', './options.html', './src/**/*.{ts,tsx}'],
   theme: {
-    extend: {
-      colors: {
-        shield: {
-          bg: '#0f172a',
-          card: '#1e293b',
-          accent: '#6366f1',
-        },
-      },
-      fontFamily: {
-        sans: ['system-ui', 'sans-serif'],
-        mono: ['ui-monospace', 'monospace'],
-      },
+    colors: {
+      transparent: 'transparent',
+      current: 'currentColor',
+      ...Object.fromEntries(['paper', 'card', 'line', 'ink', 'muted', 'brand', 'on-brand', 'safe', 'caution', 'danger'].map((n) => [n, color(n)])),
     },
+    fontFamily: {
+      sans: ['system-ui', '"Segoe UI"', '"Nirmala UI"', 'sans-serif'],
+      mono: ['ui-monospace', 'Consolas', 'monospace'],
+    },
+    extend: {},
   },
   plugins: [],
 };

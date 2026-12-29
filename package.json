@@ -1,12 +1,13 @@
 {
   "name": "shieldai-extension",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "setup": "node scripts/download-datasets.js",
     "lists": "tsx scripts/build-site-lists.ts",
     "train": "tsx scripts/train-url-model.ts data/legit-links.json tests/fixtures/links.json",
+    "train:text": "tsx scripts/train-text-model.ts",
     "dev": "vite build --watch",
     "build": "vite build",
     "test": "vitest",

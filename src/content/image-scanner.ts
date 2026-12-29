@@ -1,5 +1,6 @@
 // image-scanner.ts — picks the images worth reading and marks the bad ones
 import type { ExtensionSettings } from '../shared/types';
+import { createNote } from './note';
 
 const MAX_IMAGES = 12;
 const MAX_OCR = 6; // reading text takes about a second per image
@@ -32,18 +33,9 @@ export async function scanImages(root: ParentNode, settings: ExtensionSettings):
     const result = await chrome.runtime
       .sendMessage({ type: 'SCAN_IMAGE', src: img.currentSrc || img.src, ocr, qr: settings.enableQRScanning })
       .catch(() => null);
-    if (result?.score) mark(img, `⚠ ShieldAI: ${result.label} (${result.score}/100)`);
+    if (!result?.score || !img.parentElement) continue;
+    img.after(createNote({
+      className: 'shieldai-image-badge', score: result.score, what: `image. ${result.label}.`, reasons: result.reasons, folded: true,
+    }));
   }
-}
-
-function mark(img: HTMLImageElement, text: string): void {
-  const parent = img.parentElement;
-  if (!parent) return;
-  if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
-  const badge = document.createElement('div');
-  badge.className = 'shieldai-image-badge';
-  badge.style.cssText =
-    'position:absolute;top:0;left:0;background:rgba(185,28,28,0.95);color:#fff;font:11px system-ui,sans-serif;padding:3px 7px;border-radius:4px;z-index:9999;';
-  badge.textContent = text;
-  parent.appendChild(badge);
 }

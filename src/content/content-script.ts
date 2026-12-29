@@ -1,11 +1,15 @@
 // content-script.ts — injected into every page
+import { adviceFor } from '../analyzers/tactics';
 import { getSettings } from '../shared/storage';
+import type { LinkScanResult } from '../shared/types';
 import { initClipboardMonitor } from './clipboard-monitor';
-import { GmailScanner } from './gmail-scanner';
 import { scanImages } from './image-scanner';
 import { initLinkTooltips, markLink } from './link-marks';
 import { injectPageBadge } from './page-badge';
+import { mailSite, startMailScanner } from './mail-scanner';
+import { createNote } from './note';
 import { initPasswordManagerGuard } from './password-manager-guard';
+import { startWhatsAppScanner } from './whatsapp-scanner';
 
 const linkStatsCache = { total: 0, suspicious: 0, danger: 0 };
 
@@ -64,7 +68,7 @@ async function init() {
   }
   if (pageResult?.threatScore >= 40 && settings.protectionMode !== 'passive') showWarningBanner(pageResult);
 
-  injectPageBadge(pageResult?.threatScore ?? 0);
+  injectPageBadge(typeof pageResult?.threatScore === 'number' ? pageResult : null);
 
   // Scan all links automatically on load
   window.addEventListener('load', () => {
@@ -75,37 +79,23 @@ async function init() {
     setTimeout(() => scanAllLinksAndUpdate(), 2000);
   }
 
-  // Gmail-specific
-  if (window.location.hostname === 'mail.google.com' && settings.scanGmail) {
-    new GmailScanner(settings).start();
+  const mail = mailSite(settings);
+  if (mail) startMailScanner(mail, settings);
+  if (window.location.hostname === 'web.whatsapp.com') {
+    if (settings.scanWhatsApp) startWhatsAppScanner(settings);
+    return; // the scanner above checks the images in messages; the rest are profile pictures
   }
 
   void scanImages(document, settings);
 }
 
-// Page and link data goes in as text, never as HTML: it is attacker-controlled.
-function showWarningBanner(result: any) {
+function showWarningBanner(result: LinkScanResult) {
   if (document.getElementById('shieldai-banner')) return;
-  const color = result.threatScore >= 70 ? '#ef4444' : '#f59e0b';
-  const div = document.createElement('div');
-  div.id = 'shieldai-banner';
-  div.style.cssText = `position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#1e293b;border-bottom:2px solid ${color};color:#f1f5f9;padding:10px 16px;font-family:monospace;font-size:12px;display:flex;justify-content:space-between;align-items:center;`;
-
-  const strong = document.createElement('strong');
-  strong.style.color = color;
-  strong.textContent = `Threat detected (${result.threatScore}/100)`;
-  const text = document.createElement('span');
-  const reasons = (result.reasons || []).slice(0, 2).map((r: any) => r.label).join(', ');
-  text.append('🛡️ ShieldAI: ', strong, reasons ? ` — ${reasons}` : '');
-
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.textContent = '✕';
-  close.style.cssText = 'background:none;border:none;color:#94a3b8;cursor:pointer;font-size:16px;';
-  close.addEventListener('click', () => div.remove());
-
-  div.append(text, close);
-  document.body.prepend(div);
+  document.body.append(createNote({
+    id: 'shieldai-banner', score: result.threatScore, what: 'page', reasons: result.reasons, folded: true, closable: true,
+    advice: adviceFor(result.threatScore, result.reasons),
+    position: 'top:16px;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 32px));',
+  }));
 }
 
 init().catch(console.error);

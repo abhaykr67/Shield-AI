@@ -1,10 +1,11 @@
 // scan-orchestrator.ts — runs inside service worker, NO DOM access allowed
 import { levelOf, scoreLink } from '../analyzers/link-scanner';
-import { classifyUrl } from '../ml/phishing-url-classifier';
+import { classifyUrl } from '../ml/load-model';
 import { URL_SHORTENERS } from '../shared/constants';
 import { getSettings } from '../shared/storage';
 import { isTrusted } from '../shared/trusted';
 import type { LinkScanResult } from '../shared/types';
+import { unwrap } from '../shared/unwrap';
 import { logThreat } from './db';
 import { checkSafeBrowsing, checkVirusTotal, expandShortLink } from './link-reputation';
 import { blockDangerousUrl } from './mv3-blocker';
@@ -21,6 +22,9 @@ export const clearScanCache = () => scanCache.clear();
 export async function scanUrl(url: string, followShortLinks = true): Promise<LinkScanResult> {
   const safe: LinkScanResult = { url, threatScore: 0, threatLevel: 'safe', reasons: [], mlScore: 0 };
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || !URL.canParse(url)) return safe;
+
+  const inner = unwrap(url);
+  if (inner) return { ...(await scanUrl(inner, followShortLinks)), url };
 
   const settings = await getSettings();
   if (isTrusted(url, settings.allowlistDomains)) {

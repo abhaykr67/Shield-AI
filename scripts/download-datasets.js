@@ -23,6 +23,8 @@ const downloads = [
     name: 'PhishTank verified phishing URLs',
     url: 'https://data.phishtank.com/data/online-valid.json',
     dest: path.join(DATA_DIR, 'phishing-urls.json'),
+    // Links to scammers' own Telegram bots contain access tokens, which GitHub reports as leaked secrets
+    clean: (text) => JSON.stringify(JSON.parse(text).filter((e) => !/api\.telegram\.org\/bot/i.test(e.url))),
   },
   {
     name: 'OpenPhish community feed',
@@ -80,7 +82,7 @@ async function downloadOnce(item) {
     await pipeline(stream, createWriteStream(item.dest));
   } else {
     fs.mkdirSync(path.dirname(item.dest), { recursive: true });
-    fs.writeFileSync(item.dest, buf);
+    fs.writeFileSync(item.dest, item.clean ? item.clean(buf.toString('utf8')) : buf);
   }
 }
 

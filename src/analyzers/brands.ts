@@ -1,5 +1,5 @@
 // brands.ts — names phishing sites like to borrow
-import { toUnicode } from 'punycode/';
+import { toUnicode } from 'punycode/punycode.es6.js';
 
 const LONG = [
   'paypal', 'amazon', 'microsoft', 'google', 'facebook', 'instagram', 'whatsapp', 'telegram', 'netflix',
@@ -8,11 +8,13 @@ const LONG = [
   'bankofamerica', 'americanexpress', 'mastercard', 'santander', 'barclays', 'revolut', 'allegro', 'aliexpress',
   'walmart', 'shopee', 'aramex', 'icloud', 'wetransfer', 'onlinesbi', 'hdfcbank', 'icicibank', 'axisbank',
   'paytm', 'phonepe', 'flipkart', 'myntra', 'irctc', 'indiapost', 'aadhaar', 'uidai', 'incometax',
+  'parivahan', 'echallan', 'digilocker', 'pmkisan', 'licindia', 'canarabank', 'bankofbaroda', 'indusind', 'zerodha',
+  'upstox', 'angelone', 'bharatgas', 'hpgas', 'indane', 'mahadiscom', 'bescom',
 ];
 // Short names are common inside ordinary words, so they must stand alone ("sbi-kyc", not "sbirro")
 const SHORT = [
   'apple', 'visa', 'chase', 'citi', 'hsbc', 'dhl', 'fedex', 'usps', 'irs', 'ebay', 'steam', 'adobe', 'ledger',
-  'trezor', 'bybit', 'sbi', 'hdfc', 'icici', 'rbi', 'lic', 'epfo', 'airtel', 'jio', 'kbc',
+  'trezor', 'bybit', 'sbi', 'hdfc', 'icici', 'rbi', 'lic', 'epfo', 'airtel', 'jio', 'kbc', 'pnb', 'kotak', 'groww', 'bsnl', 'npci', 'trai', 'sebi', 'meesho',
 ];
 const ALL = [...LONG, ...SHORT];
 

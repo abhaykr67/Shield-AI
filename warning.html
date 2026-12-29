@@ -3,52 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ShieldAI — Navigation warning</title>
+    <title>Dangerous page blocked</title>
     <style>
-      body {
-        font-family: system-ui, sans-serif;
-        background: #0f172a;
-        color: #f1f5f9;
-        padding: 2rem;
-        max-width: 640px;
-        margin: 0 auto;
+      :root { color-scheme: light dark; --ink: #17231e; --muted: #56645d; --paper: #fff6f5; --tone: #b3261e; --line: #efb0aa; }
+      @media (prefers-color-scheme: dark) {
+        :root { --ink: #f3e9e8; --muted: #c0aeac; --paper: #211210; --tone: #ff9a90; --line: #7a3630; }
       }
-      h1 {
-        color: #ef4444;
-      }
-      .url {
-        word-break: break-all;
-        color: #94a3b8;
-        font-size: 13px;
-      }
-      button {
-        margin-top: 1rem;
-        margin-right: 0.5rem;
-        padding: 0.5rem 1rem;
-        border-radius: 6px;
-        border: none;
-        cursor: pointer;
-        font-size: 14px;
-      }
-      .back {
-        background: #6366f1;
-        color: #fff;
-      }
-      .ignore {
-        background: #334155;
-        color: #e2e8f0;
-      }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+      main { box-sizing: border-box; width: min(600px, 100%); padding: 32px 24px; }
+      svg { width: 52px; fill: var(--tone); }
+      h1 { margin: 12px 0 4px; font-size: 32px; line-height: 1.2; }
+      #target { margin: 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+      ul { margin: 20px 0; padding: 16px 0; border-block: 1px solid var(--line); list-style: none; }
+      li + li { margin-top: 10px; }
+      li span, .small { color: var(--muted); }
+      #actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+      button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; }
+      #back { background: var(--tone); border-color: var(--tone); color: var(--paper); font-weight: 600; }
+      button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     </style>
   </head>
   <body>
-    <h1>⚠️ ShieldAI blocked this page</h1>
-    <p>This URL was given a high threat score by ShieldAI.</p>
-    <p class="url" id="target"></p>
-    <p>Score: <strong id="score"></strong> / 100</p>
-    <div id="actions">
-      <button class="back" type="button" id="back">Go back</button>
-      <button class="ignore" type="button" id="proceed">I understand the risk</button>
-    </div>
+    <main>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 3.5 5v6.2c0 5.1 3.5 9.5 8.5 11 5-1.5 8.5-5.9 8.5-11V5L12 1.8Z" /></svg>
+      <h1>ShieldAI blocked this page</h1>
+      <p id="target"></p>
+      <ul id="reasons" hidden></ul>
+      <p class="small">Risk <span id="score"></span>/100. If you already entered bank details here, call your bank now. In India, report fraud on 1930.</p>
+      <div id="actions">
+        <button type="button" id="back">Go back</button>
+        <button type="button" id="proceed">I understand the risk</button>
+      </div>
+    </main>
     <script type="module" src="/src/warning/index.ts"></script>
   </body>
 </html>

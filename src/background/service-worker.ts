@@ -3,13 +3,12 @@
 import { refreshThreatFeeds } from './threat-feed';
 import { clearScanCache, scanUrl } from './scan-orchestrator';
 import { scanImage } from './image-reader';
-import { analyzeText } from '../analyzers/text-threat-classifier';
+import { scanText } from './text-scan';
 import { scanEmail } from './email-merge';
 import { getSettings, saveSettings } from '../shared/storage';
 import { clearThreatLog, getThreatLog } from './db';
 import { scanBrowserHistory } from './history-scanner';
 import { generateThreatReport } from './report-generator';
-import { updateSenderReputation } from './sender-reputation';
 import { clearBlockRules, getInterstitialUrl, proceedAnyway } from './mv3-blocker';
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -46,7 +45,7 @@ async function dispatch(message: any, sender: chrome.runtime.MessageSender): Pro
     return scanUrl(message.url);
   }
   if (type === 'SCAN_TEXT') {
-    return analyzeText(message.text);
+    return scanText(message.text);
   }
   if (type === 'SCAN_IMAGE') {
     return scanImage(message);
@@ -76,9 +75,6 @@ async function dispatch(message: any, sender: chrome.runtime.MessageSender): Pro
   }
   if (type === 'GENERATE_REPORT') {
     return generateThreatReport(message.dateRange);
-  }
-  if (type === 'UPDATE_SENDER_REPUTATION') {
-    return updateSenderReputation(message.email, message.scanResult);
   }
   if (type === 'OPEN_POPUP') {
     if (chrome.action?.openPopup) chrome.action.openPopup();

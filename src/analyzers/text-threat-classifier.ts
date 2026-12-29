@@ -1,23 +1,24 @@
-// text-threat-classifier.ts — result for a message or for text found in an image
-import { brandIn } from './brands';
+// text-threat-classifier.ts — explained result for a message or for text found in an image
+import type { ThreatReason } from '../shared/types';
+import { adviceFor, explainTactics } from './tactics';
 import { scoreText } from './text-rules';
 
 export interface TextAnalysis {
   overallScore: number;
   tactics: string[];
-  urgencyLevel: number;
-  impersonatedEntities: string[];
-  credentialRequest: boolean;
+  reasons: ThreatReason[];
+  advice: string | null;
 }
 
-export function analyzeText(text: unknown): TextAnalysis {
-  const { score, tactics } = typeof text === 'string' ? scoreText(text.slice(0, 20_000)) : { score: 0, tactics: [] };
-  const brand = score > 0 ? brandIn(text as string) : null;
-  return {
-    overallScore: score,
-    tactics,
-    urgencyLevel: tactics.includes('urgency-pressure') ? Math.max(3, Math.round(score / 10)) : 0,
-    impersonatedEntities: brand ? [brand] : [],
-    credentialRequest: tactics.includes('credential-request'),
-  };
+/** `modelScore` is P(scam) from the text model, or 0 without it. */
+export function analyzeText(text: unknown, modelScore = 0): TextAnalysis {
+  const { score, quotes } = scoreText(typeof text === 'string' ? text.slice(0, 20_000) : '', modelScore);
+  const reasons = explainTactics(quotes);
+  if (modelScore >= 0.87 && score >= 40) {
+    reasons.push({
+      code: 'TEXT_MODEL', label: 'Worded like known scams', severity: 'medium',
+      description: 'The wording is close to scam messages that people have reported.',
+    });
+  }
+  return { overallScore: score, tactics: [...quotes.keys()], reasons, advice: adviceFor(score, reasons, 'message') };
 }

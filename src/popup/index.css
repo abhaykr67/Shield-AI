@@ -1,3 +1,42 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Colours as "red green blue", so that Tailwind can add transparency */
+:root {
+  color-scheme: light dark;
+  --paper: 244 247 245;
+  --card: 255 255 255;
+  --line: 211 220 215;
+  --ink: 23 35 30;
+  --muted: 83 97 90;
+  --brand: 11 93 69;
+  --on-brand: 255 255 255;
+  --safe: 27 127 75;
+  --caution: 143 82 0;
+  --danger: 179 38 30;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: 16 23 20;
+    --card: 24 33 29;
+    --line: 51 65 58;
+    --ink: 233 240 236;
+    --muted: 163 178 170;
+    --brand: 95 211 154;
+    --on-brand: 10 30 21;
+    --safe: 95 211 154;
+    --caution: 255 196 107;
+    --danger: 255 154 144;
+  }
+}
+
+@layer base {
+  body { @apply bg-paper font-sans text-ink; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-brand; }
+}
+@layer components {
+  .btn { @apply rounded-lg border border-line bg-card px-3 py-2 text-[13px] font-medium text-ink hover:border-muted disabled:opacity-50; }
+  .btn-main { @apply rounded-lg bg-brand px-3 py-2.5 text-sm font-semibold text-on-brand hover:opacity-90 disabled:opacity-50; }
+  .field { @apply w-full rounded-lg border border-line bg-card px-3 py-2 text-[13px] text-ink placeholder:text-muted; }
+}

@@ -1,132 +1,71 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { ThreatLogEntry } from '../../shared/types';
+import { levelFor, VERDICT } from '../../shared/verdict';
+
+const TEXT = { safe: 'text-muted', caution: 'text-caution', danger: 'text-danger' };
+
+export const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname : url);
+
+export function LogRow({ entry }: { entry: ThreatLogEntry }) {
+  const level = levelFor(entry.threatScore);
+  return (
+    <li className="px-3 py-2 text-[13px]" title={entry.url}>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="truncate font-medium">{hostOf(entry.url ?? '')}</span>
+        <span className={`whitespace-nowrap font-medium ${TEXT[level]}`}>{level === 'safe' ? 'Low risk' : VERDICT[level]}</span>
+      </div>
+      <div className="flex items-baseline justify-between gap-3 text-xs text-muted">
+        <span className="truncate">{entry.categories[0]}</span>
+        <time className="whitespace-nowrap" dateTime={entry.timestamp}>
+          {new Date(entry.timestamp).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+        </time>
+      </div>
+    </li>
+  );
+}
+
+function download(name: string, type: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// A cell starting with = + - or @ would run as a formula in Excel, and links are attacker-controlled
+const cell = (v: string | number) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
 
 export function ThreatLog({ entries }: { entries: ThreatLogEntry[] }) {
   const [q, setQ] = useState('');
-  const filtered = useMemo(() => {
-    const s = q.toLowerCase();
-    return entries.filter(
-      (e) =>
-        !s ||
-        (e.url?.toLowerCase().includes(s) ?? false),
-    );
-  }, [entries, q]);
+  const shown = entries.filter((e) => (e.url ?? '').toLowerCase().includes(q.toLowerCase()));
 
-  function exportJson() {
-    const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'shieldai-threat-log.json';
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  async function openHtmlReport() {
-    const to = new Date();
+  async function openReport() {
+    const day = (d: Date) => d.toISOString().slice(0, 10);
     const from = new Date();
     from.setDate(from.getDate() - 30);
-    const res = (await chrome.runtime.sendMessage({
-      type: 'GENERATE_REPORT',
-      dateRange: { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) },
-    })) as { html?: string; error?: string };
-    if (res?.error) {
-      console.error('[ShieldAI] Report:', res.error);
-      return;
-    }
-    if (!res?.html) return;
-    const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(res.html)}`;
-    await chrome.tabs.create({ url: dataUrl });
+    const res = await chrome.runtime.sendMessage({ type: 'GENERATE_REPORT', dateRange: { from: day(from), to: day(new Date()) } });
+    if (res?.html) await chrome.tabs.create({ url: `data:text/html;charset=utf-8,${encodeURIComponent(res.html)}` });
   }
 
-  function exportCsv() {
-    const rows = [['id', 'timestamp', 'url', 'score', 'level', 'categories'].join(',')].concat(
-      filtered.map((e) =>
-        [
-          e.id,
-          e.timestamp,
-          JSON.stringify(e.url ?? ''),
-          e.threatScore,
-          e.threatLevel,
-          JSON.stringify(e.categories.join('|')),
-        ].join(','),
-      ),
-    );
-    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'shieldai-threat-log.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  const csv = () =>
+    [['time', 'link', 'risk', 'reasons'], ...shown.map((e) => [e.timestamp, e.url ?? '', e.threatScore, e.categories.join('; ')])]
+      .map((row) => row.map(cell).join(','))
+      .join('\r\n');
 
-  const stats = useMemo(() => {
-    const total = entries.length;
-    const blocked = entries.filter((e) => e.threatLevel === 'dangerous').length;
-    const byCat: Record<string, number> = {};
-    for (const e of entries) {
-      for (const c of e.categories) byCat[c] = (byCat[c] ?? 0) + 1;
-    }
-    return { total, blocked, byCat };
-  }, [entries]);
-
+  if (entries.length === 0) return <p className="text-[13px] text-muted">No warnings yet.</p>;
   return (
-    <div className="space-y-3 text-[13px]">
-      <input
-        className="w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm outline-none focus:border-indigo-500"
-        placeholder="Search links…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className="rounded bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white"
-          onClick={exportJson}
-        >
-          Export JSON
-        </button>
-        <button
-          type="button"
-          className="rounded border border-slate-600 px-3 py-1.5 text-xs text-slate-200"
-          onClick={() => void openHtmlReport()}
-        >
-          HTML report
-        </button>
-        <button
-          type="button"
-          className="rounded border border-slate-600 px-3 py-1.5 text-xs text-slate-200"
-          onClick={exportCsv}
-        >
-          Export CSV
-        </button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '16px' }}>
-        {[
-          { label: 'Total', value: stats.total, color: '#6366f1' },
-          { label: 'Danger', value: entries.filter((l: any) => l.threatScore >= 70).length, color: '#ef4444' },
-          { label: 'Suspicious', value: entries.filter((l: any) => l.threatScore >= 40 && l.threatScore < 70).length, color: '#f59e0b' },
-        ].map(stat => (
-          <div key={stat.label} style={{
-            background: '#1e293b', borderRadius: '8px', padding: '10px',
-            textAlign: 'center', border: `1px solid ${stat.color}33`
-          }}>
-            <div style={{ color: stat.color, fontSize: '20px', fontWeight: '700' }}>{stat.value}</div>
-            <div style={{ color: '#475569', fontSize: '10px', letterSpacing: '1px' }}>{stat.label.toUpperCase()}</div>
-          </div>
-        ))}
-      </div>
-      <ul className="max-h-48 space-y-1 overflow-auto pr-1">
-        {filtered.map((e) => (
-          <li key={e.id} className="rounded border border-slate-700/60 bg-slate-900/40 px-2 py-1 font-mono text-[11px]">
-            <div className="flex justify-between gap-2">
-              <span className="truncate text-slate-300">{e.url}</span>
-              <span className="text-slate-500">{e.threatScore}</span>
-            </div>
-          </li>
-        ))}
+    <div className="space-y-3">
+      <input className="field" aria-label="Search links" placeholder="Search links" value={q} onChange={(e) => setQ(e.target.value)} />
+      <ul className="max-h-[330px] divide-y divide-line overflow-auto rounded-xl border border-line bg-card">
+        {shown.map((e) => <LogRow key={e.id} entry={e} />)}
+        {shown.length === 0 && <li className="px-3 py-2 text-[13px] text-muted">No link matches your search.</li>}
       </ul>
+      <div className="flex gap-2">
+        <button type="button" className="btn" onClick={() => void openReport()}>Open report</button>
+        <button type="button" className="btn" onClick={() => download('shieldai-warnings.csv', 'text/csv', csv())}>Export CSV</button>
+        <button type="button" className="btn" onClick={() => download('shieldai-warnings.json', 'application/json', JSON.stringify(shown, null, 2))}>Export JSON</button>
+      </div>
     </div>
   );
 }

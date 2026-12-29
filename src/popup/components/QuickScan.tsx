@@ -1,28 +1,27 @@
 import { useState } from 'react';
-import type { TextAnalysis } from '../../analyzers/text-threat-classifier';
-import type { LinkScanResult } from '../../shared/types';
-import { ScanResult } from './ScanResult';
+import { adviceFor } from '../../analyzers/tactics';
+import type { EmailScanResult, LinkScanResult, ThreatReason } from '../../shared/types';
+import { Verdict } from './Verdict';
 
-type Mode = 'url' | 'text' | 'email';
+const ONLY_A_LINK = /^(https?:\/\/)?[^\s/]+\.[^\s]+$/i;
 
 export function QuickScan() {
-  const [mode, setMode] = useState<Mode>('url');
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [linkResult, setLinkResult] = useState<LinkScanResult | null>(null);
-  const [textResult, setTextResult] = useState<TextAnalysis | null>(null);
+  const [result, setResult] = useState<{ score: number; subject: string; reasons: ThreatReason[]; advice: string | null } | null>(null);
 
   async function run() {
+    const text = input.trim();
     setLoading(true);
-    setLinkResult(null);
-    setTextResult(null);
+    setResult(null);
     try {
-      if (mode === 'url') {
-        const r = (await chrome.runtime.sendMessage({ type: 'SCAN_URL', url: input })) as LinkScanResult;
-        setLinkResult(r);
+      if (ONLY_A_LINK.test(text)) {
+        const url = /^https?:/i.test(text) ? text : `https://${text}`;
+        const r: LinkScanResult = await chrome.runtime.sendMessage({ type: 'SCAN_URL', url });
+        setResult({ score: r.threatScore, subject: url, reasons: r.reasons, advice: adviceFor(r.threatScore, r.reasons) });
       } else {
-        const r = (await chrome.runtime.sendMessage({ type: 'SCAN_TEXT', text: input })) as TextAnalysis;
-        setTextResult(r);
+        const r: EmailScanResult = await chrome.runtime.sendMessage({ type: 'SCAN_EMAIL', body: text });
+        setResult({ score: r.threatScore, subject: 'Your message', reasons: r.reasons, advice: r.advice });
       }
     } finally {
       setLoading(false);
@@ -30,43 +29,20 @@ export function QuickScan() {
   }
 
   return (
-    <div className="space-y-3 text-[13px]">
-      <div className="flex gap-2">
-        {(['url', 'text', 'email'] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            className={`rounded px-2 py-1 text-xs capitalize ${
-              mode === m ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'
-            }`}
-            onClick={() => setMode(m)}
-          >
-            {m === 'email' ? 'Email (text)' : m}
-          </button>
-        ))}
-      </div>
-      <textarea
-        className="min-h-[100px] w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs"
-        placeholder={mode === 'url' ? 'https://...' : 'Paste message text…'}
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-      />
-      <button
-        type="button"
-        disabled={loading || !input.trim()}
-        className="w-full rounded bg-indigo-600 py-2 text-sm font-medium text-white disabled:opacity-50"
-        onClick={() => void run()}
-      >
-        {loading ? 'Scanning…' : 'Scan'}
+    <div className="space-y-3">
+      <label className="block space-y-1.5 text-[13px]">
+        <span className="font-semibold">Paste a link or a message</span>
+        <textarea
+          className="field min-h-[130px]"
+          placeholder="An SMS, WhatsApp message, email or web address, in English, Hindi or Hinglish"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+        />
+      </label>
+      <button type="button" disabled={loading || !input.trim()} className="btn-main w-full" onClick={() => void run()}>
+        {loading ? 'Checking…' : 'Check'}
       </button>
-      {linkResult && <ScanResult result={linkResult} />}
-      {textResult && (
-        <div className="rounded-lg border border-slate-700 bg-slate-800/80 p-3 text-left text-xs text-slate-300">
-          <div>Score: {textResult.overallScore}</div>
-          <div>Urgency: {textResult.urgencyLevel}/10</div>
-          <div>Tactics: {textResult.tactics.join(', ') || '—'}</div>
-        </div>
-      )}
+      {result && <Verdict {...result} />}
     </div>
   );
 }

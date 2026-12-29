@@ -10,24 +10,27 @@ const MODES = {
   aggressive: 'Aggressive: also block dangerous pages',
 } as const;
 
+const APPS: Array<[Toggle, string]> = [
+  ['scanGmail', 'Gmail'],
+  ['scanOutlook', 'Outlook on the web'],
+  ['scanWhatsApp', 'WhatsApp Web'],
+];
+
 const DETECTION: Array<[Toggle, string]> = [
-  ['enableMLScanning', 'Link model (runs on this device)'],
+  ['enableMLScanning', 'Smart detection of new scams (runs on this device)'],
   ['highlightSuspiciousLinks', 'Outline suspicious links'],
   ['showLinkTooltips', 'Explain suspicious links on hover'],
-  ['scanGmail', 'Scan Gmail'],
   ['enableQRScanning', 'Read QR codes in images'],
   ['enableOCRScanning', 'Read text in images'],
   ['enableClipboardMonitor', 'Check links you paste'],
   ['enablePasswordGuard', 'Warn before typing a password'],
 ];
 
-const buttonClass = 'rounded-lg border border-slate-700 bg-slate-800 p-2.5 text-[11px] text-slate-300 hover:bg-slate-700';
-const inputClass = 'rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="space-y-2.5 border-t border-slate-800 pt-3">
-      <legend className="pr-2 text-xs font-medium text-slate-400">{title}</legend>
+    <fieldset className="space-y-2.5 border-t border-line pt-3">
+      <legend className="pr-2 font-semibold">{title}</legend>
       {children}
     </fieldset>
   );
@@ -60,7 +63,7 @@ export function SettingsPanel({
   const toggle = (key: Toggle, label: string, disabled = false) => (
     <label key={key} className={`flex items-center justify-between gap-2 ${disabled ? 'opacity-50' : ''}`}>
       <span>{label}</span>
-      <input type="checkbox" checked={settings[key]} disabled={disabled} onChange={(e) => onChange({ [key]: e.target.checked })} />
+      <input type="checkbox" className="h-4 w-4 accent-brand" checked={settings[key]} disabled={disabled} onChange={(e) => onChange({ [key]: e.target.checked })} />
     </label>
   );
 
@@ -85,17 +88,17 @@ export function SettingsPanel({
   }
 
   async function clearLog() {
-    if (!confirm('Clear all threat logs?')) return;
+    if (!confirm('Clear the list of past warnings?')) return;
     const r = await chrome.runtime.sendMessage({ type: 'CLEAR_THREAT_LOG' });
-    alert(r?.ok ? 'Cleared.' : 'Could not clear the log.');
+    alert(r?.ok ? 'Cleared.' : 'Could not clear the history.');
   }
 
   return (
     <div className="space-y-4 text-[13px]">
       <label className="flex flex-col gap-1">
-        <span className="text-slate-400">Protection mode</span>
+        <span className="font-semibold">Protection mode</span>
         <select
-          className="rounded border border-slate-600 bg-slate-900 px-2 py-1.5"
+          className="field"
           value={settings.protectionMode}
           onChange={(e) => onChange({ protectionMode: e.target.value as ExtensionSettings['protectionMode'] })}
         >
@@ -105,38 +108,40 @@ export function SettingsPanel({
         </select>
       </label>
 
+      <Section title="Check messages in">{APPS.map(([key, label]) => toggle(key, label))}</Section>
+
       <Section title="Detection">{DETECTION.map(([key, label]) => toggle(key, label))}</Section>
 
       <Section title="Trusted sites">
         <textarea
           aria-label="Trusted sites"
-          className={`${inputClass} min-h-[60px] w-full`}
+          className="field min-h-[60px]"
           placeholder="One site per line, for example example.com"
           {...trusted}
         />
-        <p className="text-xs text-slate-400">These sites are never flagged or blocked.</p>
+        <p className="text-xs text-muted">These sites are never flagged or blocked.</p>
       </Section>
 
       <Section title="Online checks (off by default)">
-        <p className="text-xs text-slate-400">These send the links you see to the named service.</p>
+        <p className="text-xs text-muted">These send the links you see to the named service.</p>
         {toggle('privacyMode', 'Privacy mode: turn all online checks off')}
         {toggle('expandShortLinks', 'Open short links in the background to see where they lead', settings.privacyMode)}
         {toggle('enableVirusTotal', 'VirusTotal', settings.privacyMode)}
         {settings.enableVirusTotal && (
-          <input type="password" autoComplete="off" aria-label="VirusTotal API key" placeholder="VirusTotal API key" className={`${inputClass} w-full`} {...vtKey} />
+          <input type="password" autoComplete="off" aria-label="VirusTotal API key" placeholder="VirusTotal API key" className="field" {...vtKey} />
         )}
         {toggle('enableGoogleSafeBrowsing', 'Google Safe Browsing', settings.privacyMode)}
         {settings.enableGoogleSafeBrowsing && (
-          <input type="password" autoComplete="off" aria-label="Safe Browsing API key" placeholder="Safe Browsing API key" className={`${inputClass} w-full`} {...sbKey} />
+          <input type="password" autoComplete="off" aria-label="Safe Browsing API key" placeholder="Safe Browsing API key" className="field" {...sbKey} />
         )}
       </Section>
 
       <Section title="Data">
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={buttonClass} onClick={() => void refreshFeeds()}>Refresh phishing list</button>
-          <button type="button" className={buttonClass} onClick={() => void scanHistory()}>Check my history</button>
-          <button type="button" className={buttonClass} onClick={() => void exportReport()}>Export Report</button>
-          <button type="button" className={`${buttonClass} !border-red-900 !text-red-400`} onClick={() => void clearLog()}>Clear Log</button>
+          <button type="button" className="btn" onClick={() => void refreshFeeds()}>Refresh phishing list</button>
+          <button type="button" className="btn" onClick={() => void scanHistory()}>Check my history</button>
+          <button type="button" className="btn" onClick={() => void exportReport()}>Open report</button>
+          <button type="button" className="btn !text-danger" onClick={() => void clearLog()}>Clear history</button>
         </div>
       </Section>
     </div>

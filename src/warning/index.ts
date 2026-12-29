@@ -5,6 +5,19 @@ const byId = (id: string) => document.getElementById(id)!;
 byId('target').textContent = target;
 byId('score').textContent = new URLSearchParams(window.location.search).get('score') ?? '?';
 
+void chrome.runtime.sendMessage({ type: 'SCAN_URL', url: target }).then((result) => {
+  for (const { label, description } of (result?.reasons ?? []).slice(0, 4)) {
+    const item = document.createElement('li');
+    const name = document.createElement('strong');
+    name.textContent = label;
+    const why = document.createElement('span');
+    why.textContent = ` ${description}`;
+    item.append(name, why);
+    byId('reasons').append(item);
+    byId('reasons').hidden = false;
+  }
+});
+
 if (window.top !== window) {
   // Inside a frame another site could trick the user into clicking, so offer no buttons there.
   byId('actions').remove();

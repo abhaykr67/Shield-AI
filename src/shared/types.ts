@@ -5,6 +5,8 @@ export interface ExtensionSettings {
   highlightSuspiciousLinks: boolean;
   showLinkTooltips: boolean;
   scanGmail: boolean;
+  scanOutlook: boolean;
+  scanWhatsApp: boolean;
   enableQRScanning: boolean;
   enableOCRScanning: boolean;
   enableClipboardMonitor: boolean;
@@ -27,6 +29,8 @@ export interface ThreatReason {
   label: string;
   severity: 'low' | 'medium' | 'high' | 'critical';
   description: string;
+  /** The words or link that gave it away */
+  quote?: string;
 }
 
 export interface LinkScanResult {
@@ -41,6 +45,8 @@ export interface EmailScanResult {
   threatScore: number;
   threatLevel: ThreatLevel;
   reasons: ThreatReason[];
+  /** What to do next; null when nothing is wrong */
+  advice: string | null;
   tactics: string[];
   linkResults: LinkScanResult[];
 }

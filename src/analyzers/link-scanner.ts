@@ -23,6 +23,8 @@ export interface LinkSignals {
 const SUSPICIOUS_TLD = /\.(xyz|top|click|loan|work|gq|ml|cf|tk|ga|buzz|icu|cam|cfd|sbs|rest|lol|cyou|bond)$/;
 const ACCOUNT_WORDS =
   /log-?in|sign-?in|verif|account|password|secur|update|confirm|kyc|suspend|unlock|billing|wallet|support|refund|claim|reward|appeal/i;
+// "parivahan-gov-in.site", "pmkisan.gov.in.claim.top"
+const GOV_IN_NAME = /(^|[.-])(gov|govin|nic-in|gov-in)([.-]|$)/;
 const PROGRAM_FILE = /\.(exe|scr|msi|bat|cmd|vbs|ps1|apk|jar|hta)$/i;
 
 // Model probability to points. 40 is "suspicious" and 70 is "dangerous".
@@ -109,6 +111,9 @@ export function scoreLink(url: string, signals: LinkSignals): { score: number; r
         add(account ? 45 : 25, 'high', 'BRAND_ELSEWHERE', `Uses the name "${brand}"`, `This site is ${site.domain}, which does not belong to ${brand}.`);
       }
     }
+    if (GOV_IN_NAME.test(host) && !/(^|\.)(gov|nic)(\.|$)/.test(site.suffix) && !/^(gov|nic)$/.test(site.label)) {
+      add(45, 'critical', 'FAKE_GOV', 'Pretends to be a government site', `Real Indian government sites end in .gov.in or .nic.in. This one is ${site.domain}.`);
+    }
     if (ownName && !signals.hosted) {
       add(15, 'medium', 'UNCONFIRMED_BRAND', `Unconfirmed "${brand}" address`, `${site.domain} is not a well-known ${brand} address.`);
     }
@@ -120,15 +125,19 @@ export function scoreLink(url: string, signals: LinkSignals): { score: number; r
     }
   }
 
-  if (PROGRAM_FILE.test(u.pathname)) {
+  if (/\.apk$/i.test(u.pathname)) {
+    add(40, 'high', 'PROGRAM_FILE', 'Downloads an Android app', 'Install apps only from the Play Store. Apps from links can read your SMS and OTPs.');
+  } else if (PROGRAM_FILE.test(u.pathname)) {
     add(20, 'medium', 'PROGRAM_FILE', 'Downloads a program', 'Only run programs from sites you trust.');
   }
   if (u.protocol === 'http:') {
     add(3, 'low', 'NOT_HTTPS', 'Not encrypted', 'Anything you type on this page can be read by others.');
   }
 
-  const order = { critical: 0, high: 1, medium: 2, low: 3 };
-  reasons.sort((a, b) => order[a.severity] - order[b.severity]);
+  // The model cannot say what it saw, so reasons that can come first
+  const order = { critical: 0, high: 1, medium: 2, low: 4 };
+  const rank = (r: ThreatReason) => (r.code === 'ML_PHISH' ? 3 : order[r.severity]);
+  reasons.sort((a, b) => rank(a) - rank(b));
   return { score: Math.min(100, Math.round(score)), reasons };
 }
 

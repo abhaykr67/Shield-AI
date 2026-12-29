@@ -4,7 +4,8 @@
 // Phishing links come from PhishTank and home pages from Tranco (npm run setup).
 import fs from 'node:fs';
 import { hash32, siteOf } from '../src/shared/site';
-import { MODEL_SIZE, predictUrl, urlFeatures, type UrlModel } from '../src/ml/url-model';
+import { train } from '../src/ml/linear-model';
+import { MODEL_SIZE, predictUrl, urlFeatures } from '../src/ml/url-model';
 
 const read = (p: string) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const site = (u: string) => siteOf(new URL(u).hostname).domain;
@@ -56,37 +57,12 @@ const rows = [...phish.map((u) => ({ u, y: 1 })), ...legit.map((u) => ({ u, y: 0
   f: urlFeatures(r.u),
   held: hash32(site(r.u)) % 10 === 0,
 }));
-const train = rows.filter((r) => !r.held);
 const balance = legit.length / phish.length;
-console.log(`phishing ${phish.length}, legitimate ${legit.length}, held out ${rows.length - train.length}`);
+console.log(`phishing ${phish.length}, legitimate ${legit.length}, held out ${rows.filter((r) => r.held).length}`);
 
-// Logistic regression, AdaGrad with a little L2
-const w = new Float32Array(MODEL_SIZE);
-const g = new Float32Array(MODEL_SIZE).fill(1e-3);
-let bias = 0;
-for (let epoch = 0; epoch < 8; epoch++) {
-  for (let i = train.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [train[i], train[j]] = [train[j]!, train[i]!];
-  }
-  for (const { f, y } of train) {
-    const norm = 1 / Math.sqrt(f.length);
-    let z = bias;
-    for (const i of f) z += w[i]! * norm;
-    const err = (1 / (1 + Math.exp(-z)) - y) * (y ? balance : 1);
-    bias -= 0.01 * err;
-    for (const i of f) {
-      const grad = err * norm + 2e-5 * w[i]!;
-      g[i]! += grad * grad;
-      w[i]! -= (0.15 * grad) / Math.sqrt(g[i]!);
-    }
-  }
-}
-
-const peak = w.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
-const model: UrlModel = { bias, scale: peak / 127, weights: Int8Array.from(w, (x) => Math.round((x / peak) * 127)) };
+const model = train(rows.filter((r) => !r.held).map((r) => ({ ...r, y: r.y as 0 | 1, weight: r.y ? balance : 1 })), MODEL_SIZE, 8, random);
 fs.mkdirSync('public/models', { recursive: true });
-fs.writeFileSync('public/models/url-model.json', JSON.stringify({ bias: model.bias, scale: model.scale, weights: Buffer.from(model.weights.buffer).toString('base64') }));
+fs.writeFileSync('public/models/url-model.json', JSON.stringify({ bias: model.bias, scale: model.scale, weights: Buffer.from(model.weights.buffer as ArrayBuffer).toString('base64') }));
 
 const rate = (y: number, t: number) => {
   const s = rows.filter((r) => r.held && r.y === y);

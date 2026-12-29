@@ -18,7 +18,7 @@ test('Gmail: a phishing email is flagged as dangerous', async ({ ext }) => {
   await gmail.goto('https://mail.google.com/mail/');
   await expect(gmail.locator('#shieldai-badge')).toBeVisible();
   await gmail.evaluate((html) => document.body.insertAdjacentHTML('beforeend', html), PHISHING_EMAIL);
-  await expect(gmail.locator('#shieldai-gmail-badge')).toContainText(/DANGER \(\d+\/100\)/, { timeout: 20_000 });
+  await expect(gmail.locator('.shieldai-mail-note')).toContainText(/Dangerous email.*Risk \d+\/100/s, { timeout: 20_000 });
 });
 
 test('pasting a crafted link does not run code in the page', async ({ ext }) => {
@@ -34,7 +34,7 @@ test('pasting a crafted link does not run code in the page', async ({ ext }) => 
   await expect(toast).toContainText('<img src=x');
   await expect(toast.locator('img')).toHaveCount(0);
   expect(await site.evaluate(() => (window as any).pwned)).toBeUndefined();
-  await toast.getByRole('button').click();
+  await toast.getByRole('button', { name: 'Close' }).click();
   await expect(toast).toHaveCount(0);
 });
 
@@ -95,11 +95,11 @@ test('Gmail: a normal email is safe, and a fake sender name is explained', async
     await tab.goto('https://mail.google.com/mail/');
     await expect(tab.locator('#shieldai-badge')).toBeVisible();
     await tab.evaluate((h) => document.body.insertAdjacentHTML('beforeend', h), html);
-    return tab.locator('#shieldai-gmail-badge');
+    return tab.locator('.shieldai-mail-note');
   };
-  await expect(await badge(mail('Asha', 'asha@example.org', 'I finished the report. Lunch tomorrow?'))).toContainText('SAFE');
+  await expect(await badge(mail('Asha', 'asha@example.org', 'I finished the report. Lunch tomorrow?'))).toContainText('No warning signs');
   const fake = await badge(mail('PayPal', 'help@random-shop.xyz', 'Your account will be suspended. Verify your account now.'));
-  await expect(fake).toContainText('DANGER');
+  await expect(fake).toContainText('Dangerous');
   await expect(fake).toContainText('Sender is not "paypal"');
 });
 
@@ -133,6 +133,7 @@ test('warning page: go back and proceed both work', async ({ ext }) => {
   await tab.goto(url).catch(() => {});
   await expect(tab.locator('#target')).toHaveText(url, { timeout: 15_000 });
   await expect(tab.locator('#score')).toHaveText(/^\d+$/);
+  await expect(tab.locator('#reasons li').first()).toContainText('paypal');
   await tab.getByRole('button', { name: 'Go back' }).click();
   await expect(tab).toHaveURL(`http://safe.test:${ext.port}/`);
 
@@ -159,7 +160,9 @@ test('banner and password warning buttons work under a strict page policy', asyn
   const tab = await ext.context.newPage();
   await tab.goto(url);
   const banner = tab.locator('#shieldai-banner');
-  await banner.getByRole('button').click();
+  await banner.getByText('Why?').click();
+  await expect(banner.locator('li').first()).toContainText('paypal');
+  await banner.getByRole('button', { name: 'Close' }).click();
   await expect(banner).toHaveCount(0);
 
   await tab.locator('#pw').focus();
@@ -177,18 +180,18 @@ test('History tab lists threats, reports open, and Clear Log clears only the log
   popup.on('dialog', (d) => d.accept());
   await popup.goto(`chrome-extension://${ext.id}/popup.html`);
   await popup.getByRole('button', { name: 'History', exact: true }).click();
-  await expect(popup.locator('li')).toContainText([url]);
+  await expect(popup.locator('li')).toContainText(['paypal.secure-login.evil.xyz']);
 
   const report = ext.context.waitForEvent('page');
-  await popup.getByRole('button', { name: 'HTML report' }).click();
+  await popup.getByRole('button', { name: 'Open report' }).click();
   await expect((await report).locator('body')).toContainText('paypal.secure-login');
 
   await popup.getByRole('button', { name: 'Settings', exact: true }).click();
   const exported = popup.waitForEvent('popup');
-  await popup.getByRole('button', { name: /Export Report/ }).click();
+  await popup.getByRole('button', { name: 'Open report' }).click();
   await expect((await exported).locator('body')).toContainText('paypal.secure-login');
 
-  await popup.getByRole('button', { name: /Clear Log/ }).click();
+  await popup.getByRole('button', { name: 'Clear history' }).click();
   await expect.poll(() => ext.send({ type: 'GET_THREAT_LOG' })).toEqual([]);
   const { liveFeed } = await ext.page.evaluate(() => chrome.storage.local.get('liveFeed'));
   expect(liveFeed).toEqual({ links: [1], hosts: [2] });
@@ -227,15 +230,15 @@ test('popup: trusting a site stops warnings, and can be undone', async ({ ext })
     }) as typeof chrome.tabs.query;
   }, url);
   await popup.goto(`chrome-extension://${ext.id}/popup.html`);
-  await expect(popup.getByText('DANGEROUS', { exact: true })).toBeVisible();
-  await popup.getByRole('button', { name: /Trust this site/ }).click();
-  await expect(popup.getByText('SAFE', { exact: true })).toBeVisible();
+  await expect(popup.getByText('Dangerous', { exact: true }).first()).toBeVisible();
+  await popup.getByRole('button', { name: 'Trust this site', exact: true }).click();
+  await expect(popup.getByText('No warning signs')).toBeVisible();
   await site.reload();
   await expect(site.locator('#shieldai-badge')).toBeVisible();
   await expect(site.locator('#shieldai-banner')).toHaveCount(0);
 
   await popup.getByRole('button', { name: 'Stop trusting this site' }).click();
-  await expect(popup.getByText('DANGEROUS', { exact: true })).toBeVisible();
+  await expect(popup.getByText('Dangerous', { exact: true }).first()).toBeVisible();
 });
 
 test('settings control outlines, tooltips and banners', async ({ ext }) => {
@@ -296,4 +299,72 @@ test('settings page saves trusted sites and explains an unreachable feed', async
   const shown = await dialog;
   expect(shown.message()).toContain('previous list is still in use');
   await shown.accept();
+});
+
+test('WhatsApp: scams are explained in the chat, normal and sent messages are left alone', async ({ ext }) => {
+  const bubble = (dir: 'in' | 'out', from: string, text: string) =>
+    `<div role="row"><div class="message-${dir}"><div class="copyable-text" data-pre-plain-text="[10:42 am, 29/12/2026] ${from}: "><span class="selectable-text">${text}</span></div></div></div>`;
+  const file = `<div role="row"><div class="message-in"><div><span title="e-challan.apk">e-challan.apk</span><span>APK</span></div></div></div>`;
+  const scam = 'आपका SBI खाता आज बंद हो जाएगा। तुरंत OTP साझा करें।';
+  await ext.context.route('https://web.whatsapp.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<div id="main"></div>' }));
+  const chat = await ext.context.newPage();
+  await chat.goto('https://web.whatsapp.com/');
+  await expect(chat.locator('#shieldai-badge')).toBeVisible();
+  const show = (html: string) => chat.evaluate((h) => (document.getElementById('main')!.innerHTML = h), html);
+  await show([bubble('in', '+91 98765 43210', scam), bubble('in', 'Asha', 'Lunch at 1?'), bubble('out', 'Me', scam), file].join(''));
+
+  const notes = chat.locator('.shieldai-chat-note');
+  await expect(notes).toHaveCount(2);
+  await expect(notes.nth(0)).toContainText('Asks for your OTP');
+  await expect(notes.nth(0)).toContainText('Sender is not in your contacts');
+  await expect(notes.nth(0)).toContainText('call 1930');
+  await expect(notes.nth(1)).toContainText('Sends an app file (.apk)');
+  await expect(chat.locator('.message-out .shieldai-chat-note')).toHaveCount(0);
+
+  // WhatsApp rebuilds messages while scrolling
+  await show(bubble('in', 'Ravi', scam));
+  await expect(notes).toHaveCount(1);
+
+  await ext.setSettings({ scanWhatsApp: false });
+  await chat.reload();
+  await expect(chat.locator('#shieldai-badge')).toBeVisible();
+  await show(bubble('in', 'Ravi', scam));
+  await chat.waitForTimeout(1500);
+  await expect(notes).toHaveCount(0);
+});
+
+for (const [name, attributes] of [['by id', 'id="UniqueMessageBody_3"'], ['by label', 'aria-label="Message body"'], ['by role', 'role="document"']]) {
+  test(`Outlook: finds the email ${name}, its sender and the real address of its links`, async ({ ext }) => {
+    const mail = (from: string, body: string) => `
+      <div role="main"><div role="heading">Your account</div>
+        <div><div><span>${from}</span><div>To: <span>Me&lt;me@example.org&gt;</span></div></div>
+        <div><div ${attributes}><p>${body}</p></div></div></div>
+        <div contenteditable="true" aria-label="Message body">URGENT share your OTP now</div></div>`;
+    await ext.context.route('https://outlook.live.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<div id="app"></div>' }));
+    const tab = await ext.context.newPage();
+    await tab.goto('https://outlook.live.com/mail/0/');
+    await expect(tab.locator('#shieldai-badge')).toBeVisible();
+    const show = (html: string) => tab.evaluate((h) => (document.getElementById('app')!.innerHTML = h), html);
+    const notes = tab.locator('.shieldai-mail-note');
+
+    const wrapped = `https://nam12.safelinks.protection.outlook.com/?url=${encodeURIComponent('http://paypal.secure-login.evil.xyz/verify')}&data=05`;
+    await show(mail('PayPal&lt;help@random-shop.xyz&gt;', `Please read this. <a href="${wrapped}">Open</a>`));
+    await expect(notes).toHaveCount(1);
+    await expect(notes).toContainText('Dangerous email');
+    await expect(notes).toContainText('Sender is not "paypal"');
+    await expect(notes).toContainText('This site is evil.xyz');
+
+    await show(mail('Asha&lt;asha@example.org&gt;', 'I finished the report. Lunch tomorrow?'));
+    await expect(notes).toContainText('No warning signs');
+  });
+}
+
+test('popup: checks a pasted message and shows why', async ({ ext }) => {
+  await ext.page.goto(`chrome-extension://${ext.id}/popup.html`);
+  await ext.page.getByRole('button', { name: 'Check', exact: true }).click();
+  await ext.page.getByRole('textbox').fill('Bijli connection aaj raat kat jayega. Turant call karein aur yeh app install karein: Bijli-Bill-Update.apk');
+  await ext.page.getByRole('main').getByRole('button', { name: 'Check' }).click();
+  await expect(ext.page.getByText('Dangerous', { exact: true })).toBeVisible();
+  await expect(ext.page.getByRole('listitem').first()).toContainText('Sends an app file (.apk)');
+  await expect(ext.page.getByText('Do not open the file.')).toBeVisible();
 });

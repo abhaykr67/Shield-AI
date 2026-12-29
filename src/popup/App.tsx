@@ -3,11 +3,13 @@ import { Dashboard } from './components/Dashboard';
 import { QuickScan } from './components/QuickScan';
 import { ThreatLog } from './components/ThreatLog';
 import { SettingsPanel } from './components/SettingsPanel';
+import { Shield } from './components/Verdict';
 import type { ExtensionSettings, ThreatLogEntry } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/constants';
 import { getSettings, saveSettings } from '../shared/storage';
 
-type Tab = 'home' | 'scan' | 'history' | 'settings';
+const TABS = [['home', 'This page'], ['scan', 'Check'], ['history', 'History'], ['settings', 'Settings']] as const;
+type Tab = (typeof TABS)[number][0];
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
@@ -18,7 +20,7 @@ export default function App() {
     const s = await getSettings();
     setSettings(s);
     const l = await chrome.runtime.sendMessage({ type: 'GET_THREAT_LOG' }).catch(() => []);
-    setLogs(Array.isArray(l) ? l.slice(0, 20) : []);
+    setLogs(Array.isArray(l) ? l.slice(0, 100) : []);
   }, []);
 
   useEffect(() => {
@@ -33,27 +35,20 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-[560px] min-w-[380px] max-w-[800px] flex-col bg-shield-bg text-slate-100">
-      <header className="border-b border-slate-800 px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-sm font-semibold tracking-tight text-slate-100">ShieldAI</h1>
-          <span className="font-mono text-[11px] text-slate-500">v{chrome.runtime.getManifest().version}</span>
-        </div>
-        <nav className="mt-3 flex gap-1">
-          {(
-            [
-              ['home', 'Home'],
-              ['scan', 'Scan'],
-              ['history', 'History'],
-              ['settings', 'Settings'],
-            ] as const
-          ).map(([id, label]) => (
+    <div className="flex min-h-[540px] w-[400px] flex-col">
+      <header className="border-b border-line bg-card px-4 pt-3">
+        <h1 className="flex items-center gap-2 text-[15px] font-semibold">
+          <Shield className="h-5 w-5 text-brand" /> ShieldAI
+        </h1>
+        <nav className="mt-2 flex gap-5">
+          {TABS.map(([id, label]) => (
             <button
               key={id}
               type="button"
+              aria-current={tab === id ? 'page' : undefined}
               onClick={() => setTab(id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                tab === id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:bg-slate-800'
+              className={`-mb-px border-b-2 pb-2 pt-1 text-[13px] font-medium ${
+                tab === id ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink'
               }`}
             >
               {label}
@@ -61,10 +56,8 @@ export default function App() {
           ))}
         </nav>
       </header>
-      <main className="flex-1 overflow-auto px-4 py-3">
-        {tab === 'home' && (
-          <Dashboard />
-        )}
+      <main className="flex-1 p-4">
+        {tab === 'home' && <Dashboard logs={logs} />}
         {tab === 'scan' && <QuickScan />}
         {tab === 'history' && <ThreatLog entries={logs} />}
         {tab === 'settings' && <SettingsPanel settings={settings} onChange={updateSettings} />}

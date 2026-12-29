@@ -1,11 +1,13 @@
 // text-rules.ts — scores a message by what it does: asks for secrets or money, threatens, tempts, pretends, rushes.
 // One tactic alone is normal in real mail. Scams combine them, so combinations carry most of the score.
 import { toLatin } from './brands';
+import { dropAdvice, INDIA_ACTION, INDIA_RULES, INDIA_SCRIPTS, OPT_OUT, REASSURING, type TextRule } from './india-rules';
 import { NLP_PATTERNS } from './patterns';
 
 export interface TextScore {
   score: number;
-  tactics: string[];
+  /** Each tactic found, with the words that gave it away */
+  quotes: Map<string, string>;
 }
 
 type Group = 'ask' | 'threat' | 'lure' | 'pose' | 'rush';
@@ -13,10 +15,10 @@ type Group = 'ask' | 'threat' | 'lure' | 'pose' | 'rush';
 const GROUP_OF: Record<string, Group> = {
   'credential-request': 'ask', 'personal-info-request': 'ask', 'payment-request': 'ask', 'gift-card-demand': 'ask',
   'invoice-scam': 'ask', 'fear-threat': 'threat', 'tech-support-scam': 'threat', 'reward-bait': 'lure', 'job-scam': 'lure',
-  'romance-scam': 'lure', 'authority-impersonation': 'pose', 'urgency-pressure': 'rush',
+  'romance-scam': 'lure', 'investment-scam': 'lure', 'authority-impersonation': 'pose', 'urgency-pressure': 'rush',
 };
 
-const rule = (tactic: string, weight: number, re: RegExp) => ({ tactic, weight, re });
+const rule = (tactic: string, weight: number, re: RegExp): TextRule => ({ tactic, weight, re });
 
 // Added to NLP_PATTERNS: wording seen in current phishing, and scams common in India
 const MORE_PATTERNS = [
@@ -64,35 +66,78 @@ const SCRIPTS = [
   rule('otp-theft', 60, /\b(share|tell|send|give)\b[^.!?]{0,15}\botp\b/i),
 ];
 
-// "Do not share your OTP", "we will never ask for your PIN": advice, not a request
-const SAFETY_ADVICE = /[^.!?\n]*\b(do\s*n.?t|do not|never|will not|won.t)\s+(ever\s+)?(share|ask|disclose|tell|give|send|request)\b[^.!?\n]*/gi;
-
 const ACTION = /https?:\/\/|\bwww\.|\bclick\b|\btap\b|\bcall\s+(us|now|our)\b|\bpress\s+\d\b|\bcontact\b|\breply\b|\bscan\b|\bon\s+telegram\b|\bdownload\b|\blog\s*in\b|\bsign\s*in\b/i;
 
-export function scoreText(text: string): TextScore {
-  const body = toLatin(text).replace(SAFETY_ADVICE, ' ');
-  const tactics = new Set<string>();
+/** Up to this many characters a text is treated as a chat message or SMS */
+export const SHORT_MESSAGE = 1200;
+
+/** Undoes tricks that hide words from filters: lookalike letters and invisible characters. */
+export const plain = (text: string) => toLatin(text.normalize('NFKC').replace(/[\u00ad\u200b\u2060\ufeff]/g, ''));
+
+// P(scam) from the text model to points: 40 is "suspicious". Alone it never reaches "dangerous" (70).
+const CURVE = [[0, 0], [0.5, 8], [0.7, 22], [0.87, 40], [0.95, 52], [1, 65]] as const;
+function modelPoints(p: number): number {
+  const i = Math.max(1, CURVE.findIndex(([x]) => p <= x));
+  const [x0, y0] = CURVE[i - 1]!;
+  const [x1, y1] = CURVE[i]!;
+  return y0 + ((p - x0) / (x1 - x0)) * (y1 - y0);
+}
+
+export function scoreText(text: string, modelScore = 0): TextScore {
+  const original = plain(text);
+  const short = original.length <= SHORT_MESSAGE;
+  const body = dropAdvice(original);
+  const quotes = new Map<string, string>();
+  const found = (tactic: string, match: RegExpExecArray) => {
+    if (quotes.has(tactic)) return;
+    // Quote whole words: rules often match only the start of one
+    const before = /\S{0,30}$/.exec(match.input.slice(0, match.index))![0];
+    const after = /^\S{0,30}/.exec(match.input.slice(match.index + match[0].length))![0];
+    const words = `${before}${match[0]}${after}`.replace(/\s+/g, ' ').trim();
+    quotes.set(tactic, words.length > 120 ? `${words.slice(0, 117)}...` : words);
+  };
   const best: Record<Group, number> = { ask: 0, threat: 0, lure: 0, pose: 0, rush: 0 };
 
-  for (const { tactic, weight, re } of [...NLP_PATTERNS, ...MORE_PATTERNS]) {
+  for (const { tactic, weight, re } of [...NLP_PATTERNS, ...MORE_PATTERNS, ...(short ? INDIA_RULES : [])]) {
     const group = GROUP_OF[tactic];
-    if (!group || weight < 0.6 || !re.test(body)) continue;
-    tactics.add(tactic);
+    if (!group || weight < 0.6) continue;
+    const match = re.exec(body);
+    if (!match) continue;
+    found(tactic, match);
     best[group] = Math.max(best[group], weight);
   }
 
   let score = best.ask * 20 + best.threat * 20 + best.lure * 18 + best.pose * 8 + best.rush * 8;
-  const action = ACTION.test(body);
+  const action = ACTION.test(body) || INDIA_ACTION.test(body);
   if (best.ask && best.threat) score += 18;
   if (best.lure && (best.ask || action)) score += 12;
   if ((best.ask || best.threat) && best.rush) score += 8;
   if ((best.ask || best.threat) && best.pose) score += 8;
   if (score >= 20 && action) score += 8;
 
-  for (const { tactic, weight, re } of SCRIPTS) {
-    if (!re.test(body)) continue;
-    tactics.add(tactic);
+  // "Tell nobody" reads like safety advice, so it is looked for in the original text
+  const secret = INDIA_RULES.filter((r) => r.tactic === 'secrecy').map((r) => r.re.exec(original)).find(Boolean);
+  if (short && secret && score >= 20) {
+    found('secrecy', secret);
+    score += 12;
+  }
+
+  // Real banks and shops warn about codes or offer a way out. Scams can copy that, so it counts for little.
+  if (body !== original || OPT_OUT.test(original)) score = Math.max(0, score - 12);
+
+  let script = false;
+  for (const { tactic, weight, re, needsAction, shortOnly } of [...SCRIPTS, ...INDIA_SCRIPTS]) {
+    if (shortOnly && !short) continue;
+    const match = re.exec(body);
+    if (!match || (needsAction && !action && !best.ask)) continue;
+    found(tactic, match);
+    script = true;
     score = Math.max(score, weight) + 5;
   }
-  return { score: Math.min(100, Math.round(score)), tactics: [...tactics] };
+
+  const model = modelPoints(modelScore);
+  if (Math.min(score, model) >= 15) score = Math.max(score, model) + Math.min(score, model) / 2;
+  else score = Math.max(score, model);
+  if (!script && REASSURING.test(original) && !/https?:|www\./i.test(original)) score = Math.max(0, score - 25);
+  return { score: Math.min(100, Math.round(score)), quotes };
 }

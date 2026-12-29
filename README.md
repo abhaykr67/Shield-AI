@@ -39,10 +39,12 @@ This hybrid approach enables the extension to detect modern social engineering a
 
 ## Key Features
 
-- Scam message detection
+- Scam message detection in English, Hindi and Hinglish: digital arrest, KYC, OTP, UPI, fake apps, job, loan and investment scams
+- Explains every warning: what was found, the exact words, and what to do next
 - Suspicious URL analysis, with a bundled list of 57,000 known phishing links
 - Reads text (English) and QR codes in images, offline
-- Gmail protection
+- Checks messages in Gmail, Outlook on the web and WhatsApp Web
+- Spots fake Indian government sites and links hidden inside Outlook and Google redirects
 - Warnings on dangerous pages, links and password fields
 - Aggressive mode that blocks dangerous pages
 - Trusted sites: one click in the popup when a result is wrong
@@ -56,7 +58,7 @@ This hybrid approach enables the extension to detect modern social engineering a
 - HTML & CSS
 - Vite
 - Chrome Extension API
-- Custom URL model (logistic regression, 87 KB, runs on the device)
+- Two small models that run on the device: links (87 KB) and message wording (175 KB)
 - Tesseract OCR
 - Tailwind CSS
 - Playwright
@@ -186,7 +188,7 @@ Select the generated **dist** folder to install the extension.
 
 ## Privacy
 
-Pages, emails and images are analysed on your device. There is no ShieldAI server and no tracking.
+Pages, emails, chats and images are analysed on your device. There is no ShieldAI server and no tracking.
 
 The extension downloads public phishing lists from OpenPhish and GitHub every six hours. It fetches the images it reads from the same address the page uses, without your cookies.
 
@@ -200,10 +202,9 @@ These checks send links to another service. They are off by default, and privacy
 
 | Chrome permission | Why it is needed |
 |---|---|
-| Read data on all websites | Checking pages, links and Gmail messages |
+| Read data on all websites | Checking pages, links, emails and WhatsApp Web messages |
 | `storage` | Settings and downloaded phishing lists |
 | `declarativeNetRequest` | Blocking dangerous pages in aggressive mode |
-| `scripting` | Counting links on pages opened before the extension was installed |
 | `alarms` | Refreshing the phishing lists |
 | `offscreen` | Reading images in a hidden extension page |
 | `history` (optional) | Asked for only when you click "Check my history" |
@@ -216,11 +217,21 @@ Measured on 29 December 2026 on samples that were not used for training:
 |---|---|
 | 300 phishing links live that day, blocklists switched off | 78% |
 | 1,500 real web pages and home pages (false alarms) | 0.9% |
-| 300 phishing emails | 63% |
-| 310 normal emails (false alarms) | 0.6% |
-| 125 newsletters (false alarms) | 10% |
 
-The newsletters and normal emails date from 2002, so results on current mail may differ. `npm test` checks the link results against `tests/fixtures/links.json`.
+Messages, checked by wording alone (links in them are checked too when the extension runs). None of these were used for training:
+
+| Sample | Flagged |
+|---|---|
+| 334 Indian scam messages, English, Hindi and Hinglish ([IndiaScam-Bench](https://huggingface.co/datasets/ArnabSaha1996/indiascam-9)) | 83% |
+| 500 real scam SMS from many countries ([Kavach](https://huggingface.co/datasets/rajehsravi332/kavach-india-scam-sms)) | 64% |
+| 200 phishing emails | 65% |
+| 133 genuine Indian bank, shop and personal messages (false alarms) | 5% |
+| 111 genuine messages written by AI to look like scams (false alarms) | 10% |
+| 400 genuine SMS and 508 chat messages (false alarms) | 0.3% |
+| 200 normal emails (false alarms) | 0% |
+| 75 newsletters (false alarms) | 1.3% |
+
+The emails date from 2002 to 2022, so results on current mail may differ. The Gmail, Outlook and WhatsApp Web layouts are not documented and can change; if warnings stop appearing there, the page scanners need an update. `npm test` checks a sample of links and messages.
 
 ## Development
 
@@ -230,10 +241,15 @@ The newsletters and normal emails date from 2002, so results on current mail may
 | `npm run test:e2e` | Builds the extension and tests it in Chromium (first run `npx playwright install chromium`) |
 | `npm run setup` | Downloads missing source lists into `data/` (delete the old files first for fresh copies) |
 | `npm run lists` | Rebuilds the compact lists in `public/datasets/` from `data/` |
-| `npm run train` | Retrains the URL model |
+| `npm run train` | Retrains the link model |
+| `npm run train:text` | Retrains the message model (needs `data/messages/`, see the script) |
 | `npm run package` | Builds the zip for the Chrome Web Store |
 
 ---
+
+## Credits
+
+The message model was trained on [IndiaScam-9](https://huggingface.co/datasets/ArnabSaha1996/indiascam-9) (Arnab Saha, CC BY 4.0), [Kavach India Scam SMS](https://huggingface.co/datasets/rajehsravi332/kavach-india-scam-sms) (CC BY 4.0) and, through it, SMS collected by Agarwal et al. (IMC 2025), Mishra and Soni (Mendeley Data, 2022) and Nahapetyan et al. (IEEE S&P 2024), [scam-ham-india](https://huggingface.co/datasets/anmolshrivastav/scam-ham-india) (Apache 2.0), the [SMS Spam Collection](https://archive.ics.uci.edu/dataset/228/sms+spam+collection) (CC BY 4.0) and the SpamAssassin public corpus. Known phishing links come from PhishTank and OpenPhish, and site popularity from Tranco.
 
 ## License
 

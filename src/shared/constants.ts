@@ -6,6 +6,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   highlightSuspiciousLinks: true,
   showLinkTooltips: true,
   scanGmail: true,
+  scanOutlook: true,
+  scanWhatsApp: true,
   enableQRScanning: true,
   enableOCRScanning: true,
   enableClipboardMonitor: true,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SettingsPanel } from '../popup/components/SettingsPanel';
+import { Shield } from '../popup/components/Verdict';
 import type { ExtensionSettings } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/constants';
 import { getSettings, saveSettings } from '../shared/storage';
@@ -17,8 +18,8 @@ export default function OptionsApp() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-10 text-slate-100">
-      <h1 className="mb-6 text-xl font-semibold">ShieldAI — Settings</h1>
+    <div className="mx-auto max-w-xl px-6 py-10">
+      <h1 className="mb-6 flex items-center gap-2 text-2xl font-semibold"><Shield className="h-7 w-7 text-brand" /> ShieldAI settings</h1>
       <SettingsPanel settings={settings} onChange={onChange} />
     </div>
   );

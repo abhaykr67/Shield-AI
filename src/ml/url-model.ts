@@ -1,14 +1,9 @@
 // url-model.ts — logistic regression over hashed URL features. Trained by scripts/train-url-model.ts.
 // Training and the extension both use urlFeatures(), so they cannot disagree about the input.
 import { hash32, siteOf } from '../shared/site';
+import { predict, type LinearModel } from './linear-model';
 
 export const MODEL_SIZE = 1 << 16;
-
-export interface UrlModel {
-  bias: number;
-  scale: number;
-  weights: Int8Array | Float32Array;
-}
 
 const bucket = (n: number, step: number, max: number) => Math.min(max, Math.floor(n / step));
 
@@ -48,9 +43,4 @@ export function urlFeatures(url: string): number[] {
 }
 
 /** P(phishing), 0 to 1 */
-export function predictUrl(model: UrlModel, url: string): number {
-  const features = urlFeatures(url);
-  let sum = 0;
-  for (const i of features) sum += model.weights[i]!;
-  return 1 / (1 + Math.exp(-(model.bias + (sum * model.scale) / Math.sqrt(features.length))));
-}
+export const predictUrl = (model: LinearModel, url: string): number => predict(model, urlFeatures(url));
