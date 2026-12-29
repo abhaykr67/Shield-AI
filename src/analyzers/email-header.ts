@@ -1,7 +1,7 @@
 // email-header.ts — checks who an email claims to be from
 import type { ThreatReason } from '../shared/types';
 import { siteOf } from '../shared/site';
-import { brandIn, lookalikeBrand, toLatin } from './brands';
+import { brandIn, brandName, lookalikeBrand, toLatin } from './brands';
 
 export interface SenderCheck {
   score: number;
@@ -31,9 +31,9 @@ export function checkSender(from: string, isPopular: (domain: string) => boolean
   const brand = name.includes('@') ? null : brandIn(name);
   const brandOwnsHost = brand !== null && (site.label.includes(brand) || (popular && !FREE_MAIL.test(site.domain)));
   if (lookalike) {
-    add(50, 'SENDER_LOOKALIKE', `Sender imitates "${lookalike}"`, `The address ends in ${site.domain}, which only looks like ${lookalike}.`);
+    add(50, 'SENDER_LOOKALIKE', `Sender imitates "${brandName(lookalike)}"`, `The address ends in ${site.domain}, which only looks like ${brandName(lookalike)}.`);
   } else if (brand && !brandOwnsHost) {
-    add(45, 'SENDER_BRAND', `Sender is not "${brand}"`, `It says "${name}", but was sent from ${site.domain}.`);
+    add(45, 'SENDER_BRAND', `Sender is not "${brandName(brand)}"`, `It says "${name}", but was sent from ${site.domain}.`);
   } else if (FREE_MAIL.test(site.domain) && OFFICIAL_ROLE.test(name)) {
     add(20, 'SENDER_FREE_MAIL', 'Official name, free mail address', `"${name}" writes from a personal ${site.domain} address.`);
   }

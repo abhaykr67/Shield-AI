@@ -2,7 +2,7 @@
 import type { LinkScanResult, ThreatReason } from '../shared/types';
 import { URL_SHORTENERS } from '../shared/constants';
 import { siteOf } from '../shared/site';
-import { brandIn, lookalikeBrand } from './brands';
+import { brandIn, brandName, lookalikeBrand } from './brands';
 
 export interface LinkSignals {
   /** P(phishing) from the URL model, 0 to 1 */
@@ -78,7 +78,7 @@ export function scoreLink(url: string, signals: LinkSignals): { score: number; r
     if (signals.shared) {
       const brand = brandIn(pathAndQuery);
       if (brand && ACCOUNT_WORDS.test(pathAndQuery) && !site.label.includes(brand)) {
-        add(50, 'high', 'BRAND_IN_PATH', `Uses the name "${brand}"`, `Anyone can publish on ${host}. This page is not run by ${brand}.`);
+        add(50, 'high', 'BRAND_IN_PATH', `Uses the name "${brandName(brand)}"`, `Anyone can publish on ${host}. This page is not run by ${brandName(brand)}.`);
       }
       if (URL_SHORTENERS.has(host)) {
         add(10, 'low', 'URL_SHORTENER', 'Shortened link', 'The real destination is hidden until you open it.');
@@ -104,18 +104,18 @@ export function scoreLink(url: string, signals: LinkSignals): { score: number; r
     // paypal.com.cy or google.github.io: the brand is the site's whole name, so it is probably theirs
     const ownName = brand !== null && site.label === brand;
     if (lookalike) {
-      add(50, 'critical', 'LOOKALIKE', `Imitates "${lookalike}"`, `The address is written to look like ${lookalike}, but it is ${site.domain}.`);
+      add(50, 'critical', 'LOOKALIKE', `Imitates "${brandName(lookalike)}"`, `The address is written to look like ${brandName(lookalike)}, but it is ${site.domain}.`);
     } else if (brand && !ownName) {
       const account = ACCOUNT_WORDS.test(host + pathAndQuery);
       if (account || !signals.hosted) {
-        add(account ? 45 : 25, 'high', 'BRAND_ELSEWHERE', `Uses the name "${brand}"`, `This site is ${site.domain}, which does not belong to ${brand}.`);
+        add(account ? 45 : 25, 'high', 'BRAND_ELSEWHERE', `Uses the name "${brandName(brand)}"`, `This site is ${site.domain}, which does not belong to ${brandName(brand)}.`);
       }
     }
     if (GOV_IN_NAME.test(host) && !/(^|\.)(gov|nic)(\.|$)/.test(site.suffix) && !/^(gov|nic)$/.test(site.label)) {
       add(45, 'critical', 'FAKE_GOV', 'Pretends to be a government site', `Real Indian government sites end in .gov.in or .nic.in. This one is ${site.domain}.`);
     }
     if (ownName && !signals.hosted) {
-      add(15, 'medium', 'UNCONFIRMED_BRAND', `Unconfirmed "${brand}" address`, `${site.domain} is not a well-known ${brand} address.`);
+      add(15, 'medium', 'UNCONFIRMED_BRAND', `Unconfirmed "${brandName(brand)}" address`, `${site.domain} is not a well-known ${brandName(brand)} address.`);
     }
     if (SUSPICIOUS_TLD.test(host)) {
       add(10, 'low', 'SUSPICIOUS_TLD', 'Often abused domain ending', `.${host.split('.').pop()} addresses are cheap and often used for scams.`);

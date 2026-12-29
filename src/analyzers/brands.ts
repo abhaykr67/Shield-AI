@@ -18,6 +18,22 @@ const SHORT = [
 ];
 const ALL = [...LONG, ...SHORT];
 
+// Names that are not written with just one capital at the start
+const WRITTEN: Record<string, string> = {
+  paypal: 'PayPal', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', youtube: 'YouTube', docusign: 'DocuSign', sharepoint: 'SharePoint',
+  office365: 'Office 365', onedrive: 'OneDrive', metamask: 'MetaMask', trustwallet: 'Trust Wallet', blockchain: 'Blockchain.com',
+  wellsfargo: 'Wells Fargo', bankofamerica: 'Bank of America', americanexpress: 'American Express', aliexpress: 'AliExpress',
+  icloud: 'iCloud', wetransfer: 'WeTransfer', onlinesbi: 'SBI', hdfcbank: 'HDFC Bank', icicibank: 'ICICI Bank', axisbank: 'Axis Bank',
+  phonepe: 'PhonePe', irctc: 'IRCTC', indiapost: 'India Post', uidai: 'UIDAI', incometax: 'Income Tax', echallan: 'eChallan',
+  digilocker: 'DigiLocker', pmkisan: 'PM-KISAN', licindia: 'LIC', canarabank: 'Canara Bank', bankofbaroda: 'Bank of Baroda',
+  indusind: 'IndusInd', angelone: 'Angel One', bharatgas: 'Bharatgas', hpgas: 'HP Gas', bescom: 'BESCOM',
+  hsbc: 'HSBC', dhl: 'DHL', fedex: 'FedEx', usps: 'USPS', irs: 'IRS', ebay: 'eBay', sbi: 'SBI', hdfc: 'HDFC', icici: 'ICICI', rbi: 'RBI',
+  lic: 'LIC', epfo: 'EPFO', kbc: 'KBC', pnb: 'PNB', bsnl: 'BSNL', npci: 'NPCI', trai: 'TRAI', sebi: 'SEBI',
+};
+
+/** A brand from this file the way people write it: "sbi" becomes "SBI". */
+export const brandName = (brand: string): string => WRITTEN[brand] ?? brand[0]!.toUpperCase() + brand.slice(1);
+
 const SWAPS: Array<[RegExp, string]> = [
   [/0/g, 'o'], [/1/g, 'l'], [/3/g, 'e'], [/4/g, 'a'], [/5/g, 's'], [/7/g, 't'], [/rn/g, 'm'], [/vv/g, 'w'],
 ];

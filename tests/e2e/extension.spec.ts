@@ -100,7 +100,7 @@ test('Gmail: a normal email is safe, and a fake sender name is explained', async
   await expect(await badge(mail('Asha', 'asha@example.org', 'I finished the report. Lunch tomorrow?'))).toContainText('No warning signs');
   const fake = await badge(mail('PayPal', 'help@random-shop.xyz', 'Your account will be suspended. Verify your account now.'));
   await expect(fake).toContainText('Dangerous');
-  await expect(fake).toContainText('Sender is not "paypal"');
+  await expect(fake).toContainText('Sender is not "PayPal"');
 });
 
 test('aggressive mode blocks every dangerous site until the user leaves the mode', async ({ ext }) => {
@@ -133,7 +133,7 @@ test('warning page: go back and proceed both work', async ({ ext }) => {
   await tab.goto(url).catch(() => {});
   await expect(tab.locator('#target')).toHaveText(url, { timeout: 15_000 });
   await expect(tab.locator('#score')).toHaveText(/^\d+$/);
-  await expect(tab.locator('#reasons li').first()).toContainText('paypal');
+  await expect(tab.locator('#reasons li').first()).toContainText('PayPal');
   await tab.getByRole('button', { name: 'Go back' }).click();
   await expect(tab).toHaveURL(`http://safe.test:${ext.port}/`);
 
@@ -161,7 +161,7 @@ test('banner and password warning buttons work under a strict page policy', asyn
   await tab.goto(url);
   const banner = tab.locator('#shieldai-banner');
   await banner.getByText('Why?').click();
-  await expect(banner.locator('li').first()).toContainText('paypal');
+  await expect(banner.locator('li').first()).toContainText('PayPal');
   await banner.getByRole('button', { name: 'Close' }).click();
   await expect(banner).toHaveCount(0);
 
@@ -258,7 +258,7 @@ test('settings control outlines, tooltips and banners', async ({ ext }) => {
   const standard = await open({});
   await expect.poll(() => outline(standard)).toEqual(['solid', '']);
   await standard.getByText('pay', { exact: true }).hover();
-  await expect(standard.locator('#shieldai-link-tip')).toContainText('Imitates "paypal"');
+  await expect(standard.locator('#shieldai-link-tip')).toContainText('Imitates "PayPal"');
   await expect(standard.locator('#shieldai-banner')).toBeVisible();
 
   const passive = await open({ protectionMode: 'passive', showLinkTooltips: false });
@@ -351,7 +351,7 @@ for (const [name, attributes] of [['by id', 'id="UniqueMessageBody_3"'], ['by la
     await show(mail('PayPal&lt;help@random-shop.xyz&gt;', `Please read this. <a href="${wrapped}">Open</a>`));
     await expect(notes).toHaveCount(1);
     await expect(notes).toContainText('Dangerous email');
-    await expect(notes).toContainText('Sender is not "paypal"');
+    await expect(notes).toContainText('Sender is not "PayPal"');
     await expect(notes).toContainText('This site is evil.xyz');
 
     await show(mail('Asha&lt;asha@example.org&gt;', 'I finished the report. Lunch tomorrow?'));

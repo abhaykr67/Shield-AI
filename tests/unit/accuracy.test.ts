@@ -2,6 +2,7 @@
 // phishing that was live on 29 December 2026, and real pages. messages.json is written by hand.
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { brandName } from '../../src/analyzers/brands';
 import { checkSender } from '../../src/analyzers/email-header';
 import { scoreLink } from '../../src/analyzers/link-scanner';
 import { plain, scoreText } from '../../src/analyzers/text-rules';
@@ -59,6 +60,11 @@ describe('links', () => {
     'https://accounts.zoho.com/signin?update=account', 'https://pineapplesupport.org/',
     'https://pmkisan.gov.in/', 'https://echallan.parivahan.gov.in/index', 'https://www.gov.uk/browse', 'https://uidai.gov.in/', 'https://governance.example.org/',
   ])('trusts %s', (url) => expect(score(url)).toBeLessThan(40));
+});
+
+it('writes brand names the way people do', () => {
+  expect(['sbi', 'paypal', 'hdfcbank', 'netflix'].map(brandName)).toEqual(['SBI', 'PayPal', 'HDFC Bank', 'Netflix']);
+  expect(checkSender('SBI Care <help@alerts.xyz>', () => false).reasons[0]!.label).toBe('Sender is not "SBI"');
 });
 
 describe('messages', () => {
