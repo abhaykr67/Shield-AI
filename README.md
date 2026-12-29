@@ -188,7 +188,7 @@ Select the generated **dist** folder to install the extension.
 
 ## Privacy
 
-Pages, emails, chats and images are analysed on your device. There is no ShieldAI server and no tracking.
+Pages, emails, chats and images are analysed on your device. There is no ShieldAI server and no tracking. The [privacy policy](PRIVACY.md) has the details.
 
 The extension downloads public phishing lists from OpenPhish and GitHub every six hours. It fetches the images it reads from the same address the page uses, without your cookies.
 
