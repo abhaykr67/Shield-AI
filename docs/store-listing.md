@@ -64,7 +64,15 @@ ShieldAI is an independent project. It is not connected to Google, Microsoft, Wh
 
 **Mature content:** No
 
-**Images needed:** the 128×128 icon, and 1 to 5 screenshots of 1280×800 pixels.
+**Store icon:** `public/icons/icon128.png`
+
+**Screenshots** (1280×800, in `docs/store/`, upload in this order). They show the real extension on made-up example pages.
+
+1. `1-chat-scam.png`: a scam message explained in a chat
+2. `2-fake-email.png`: a fake sender explained in an email
+3. `3-phishing-page.png`: a warning on a phishing page
+4. `4-check-a-message.png`: checking a pasted message in the popup
+5. `5-blocked-page.png`: a page blocked in aggressive mode
 
 ## Privacy practices tab
 
